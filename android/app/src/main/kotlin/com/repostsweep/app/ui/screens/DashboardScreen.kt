@@ -1,18 +1,22 @@
 package com.repostsweep.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,10 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Pause
@@ -37,6 +42,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,7 +51,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -69,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -88,25 +94,40 @@ import com.repostsweep.app.model.RepostStatus
 import com.repostsweep.app.model.SweepUiState
 import com.repostsweep.app.ui.components.RepostCountdownRing
 import com.repostsweep.app.ui.components.formatNumberId
-import com.repostsweep.app.ui.theme.BorderStrong
-import com.repostsweep.app.ui.theme.BorderSubtle
-import com.repostsweep.app.ui.theme.ElectricViolet
-import com.repostsweep.app.ui.theme.ObsidianBg
+import com.repostsweep.app.ui.theme.AccentRose
+import com.repostsweep.app.ui.theme.AccentRoseDark
+import com.repostsweep.app.ui.theme.AccentRoseSoft
+import com.repostsweep.app.ui.theme.AccentSky
+import com.repostsweep.app.ui.theme.AccentViolet
+import com.repostsweep.app.ui.theme.BorderCard
+import com.repostsweep.app.ui.theme.BrandBlue
+import com.repostsweep.app.ui.theme.BrandBlueDark
+import com.repostsweep.app.ui.theme.BrandBlueLight
+import com.repostsweep.app.ui.theme.BrandBlueSoft
+import com.repostsweep.app.ui.theme.CardWhite
+import com.repostsweep.app.ui.theme.DividerLight
+import com.repostsweep.app.ui.theme.InkMuted
+import com.repostsweep.app.ui.theme.InkPrimary
+import com.repostsweep.app.ui.theme.InkSecondary
+import com.repostsweep.app.ui.theme.InputSurface
+import com.repostsweep.app.ui.theme.PageCanvas
 import com.repostsweep.app.ui.theme.StatusAmber
 import com.repostsweep.app.ui.theme.StatusAmberSoft
+import com.repostsweep.app.ui.theme.StatusAmberWarm
 import com.repostsweep.app.ui.theme.StatusGreen
 import com.repostsweep.app.ui.theme.StatusGreenSoft
-import com.repostsweep.app.ui.theme.StatusIndigo
-import com.repostsweep.app.ui.theme.SurfaceDark
-import com.repostsweep.app.ui.theme.SurfaceElevated
-import com.repostsweep.app.ui.theme.TextMuted
-import com.repostsweep.app.ui.theme.TextPrimary
-import com.repostsweep.app.ui.theme.TextSecondary
-import com.repostsweep.app.ui.theme.TikTokCyan
-import com.repostsweep.app.ui.theme.TikTokCyanSoft
-import com.repostsweep.app.ui.theme.TikTokRose
-import com.repostsweep.app.ui.theme.TikTokRoseSoft
+import java.util.Calendar
 import kotlin.math.roundToInt
+
+private fun timeGreetingIndonesian(): String {
+  val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+  return when (hour) {
+    in 4..10 -> "Selamat pagi!"
+    in 11..14 -> "Selamat siang!"
+    in 15..18 -> "Selamat sore!"
+    else -> "Selamat malam!"
+  }
+}
 
 @Composable
 fun DashboardScreen(
@@ -132,59 +153,59 @@ fun DashboardScreen(
   var showLogoutConfirm by remember { mutableStateOf(false) }
 
   Scaffold(
-    containerColor = ObsidianBg,
-    topBar = {
-      DashboardTopBar(
-        state = state,
-        onOpenBrowser = onOpenBrowser,
-        onRequestLogout = { showLogoutConfirm = true }
-      )
-    },
+    containerColor = PageCanvas,
     bottomBar = {
-      NavigationBar(
-        containerColor = SurfaceDark,
-        tonalElevation = 0.dp
+      Surface(
+        color = CardWhite,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, BorderCard)
       ) {
-        val navColors = NavigationBarItemDefaults.colors(
-          selectedIconColor = TikTokCyan,
-          selectedTextColor = TikTokCyan,
-          indicatorColor = TikTokCyanSoft,
-          unselectedIconColor = TextSecondary,
-          unselectedTextColor = TextSecondary
-        )
-        NavigationBarItem(
-          selected = selectedTab == 0,
-          onClick = { selectedTab = 0 },
-          icon = { Icon(Icons.Rounded.Home, contentDescription = "Beranda") },
-          label = { Text("Beranda", fontSize = 11.sp) },
-          colors = navColors
-        )
-        NavigationBarItem(
-          selected = selectedTab == 1,
-          onClick = { selectedTab = 1 },
-          icon = { Icon(Icons.Rounded.FormatListBulleted, contentDescription = "Daftar") },
-          label = {
-            Text(
-              if (state.items.isNotEmpty()) "Daftar (${formatNumberId(state.items.size)})" else "Daftar",
-              fontSize = 11.sp
-            )
-          },
-          colors = navColors
-        )
-        NavigationBarItem(
-          selected = selectedTab == 2,
-          onClick = { selectedTab = 2 },
-          icon = { Icon(Icons.Rounded.Tune, contentDescription = "Pengaturan") },
-          label = { Text("Pengaturan", fontSize = 11.sp) },
-          colors = navColors
-        )
+        NavigationBar(
+          containerColor = CardWhite,
+          tonalElevation = 0.dp
+        ) {
+          val navColors = NavigationBarItemDefaults.colors(
+            selectedIconColor = BrandBlue,
+            selectedTextColor = BrandBlue,
+            indicatorColor = BrandBlueSoft,
+            unselectedIconColor = InkMuted,
+            unselectedTextColor = InkMuted
+          )
+          NavigationBarItem(
+            selected = selectedTab == 0,
+            onClick = { selectedTab = 0 },
+            icon = { Icon(Icons.Rounded.Home, contentDescription = "Beranda") },
+            label = { Text("Beranda", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+            colors = navColors
+          )
+          NavigationBarItem(
+            selected = selectedTab == 1,
+            onClick = { selectedTab = 1 },
+            icon = { Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = "Daftar") },
+            label = {
+              Text(
+                if (state.items.isNotEmpty()) "Daftar (${formatNumberId(state.items.size)})" else "Daftar",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+              )
+            },
+            colors = navColors
+          )
+          NavigationBarItem(
+            selected = selectedTab == 2,
+            onClick = { selectedTab = 2 },
+            icon = { Icon(Icons.Rounded.Tune, contentDescription = "Pengaturan") },
+            label = { Text("Pengaturan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+            colors = navColors
+          )
+        }
       }
     }
   ) { innerPadding ->
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .padding(innerPadding)
+        .padding(bottom = innerPadding.calculateBottomPadding())
     ) {
       when (selectedTab) {
         0 -> HomeTab(
@@ -194,6 +215,10 @@ fun DashboardScreen(
           onPauseResume = onPauseResume,
           onStopJob = onStopJob,
           onOpenBrowser = onOpenBrowser,
+          onRequestLogout = { showLogoutConfirm = true },
+          onSeeAllList = { selectedTab = 1 },
+          onSelectPreset = onSelectPreset,
+          onToggleDryRun = onToggleDryRun,
           onExportCsv = { onExportCsv(false) },
           onExportJson = { onExportJson(false) }
         )
@@ -231,24 +256,18 @@ fun DashboardScreen(
     } else {
       "semua repost di akun kamu"
     }
-    val dryText = if (state.settings.dryRun) "\n\n(Mode Simulasi aktif — tidak menghapus repost asli.)" else ""
+    val dryNote = if (state.settings.dryRun) "\n\n(Mode Simulasi aktif — tidak menghapus repost asli.)" else ""
 
     AlertDialog(
       onDismissRequest = { showDeleteConfirm = false },
-      containerColor = SurfaceElevated,
-      title = {
-        Text(
-          text = "Hapus Semua Repost?",
-          color = TextPrimary,
-          fontWeight = FontWeight.Bold
-        )
-      },
+      containerColor = CardWhite,
+      title = { Text("Hapus Semua Repost?", color = InkPrimary, fontWeight = FontWeight.Bold) },
       text = {
         Text(
-          text = "RepostSweep akan menghapus $countLabel satu per satu dengan jeda acak aman (${state.settings.minDelaySec}–${state.settings.maxDelaySec} detik). Kamu bisa lihat countdown angka langsung & Pause/Stop kapan saja.$dryText",
-          color = TextSecondary,
-          fontSize = 13.sp,
-          lineHeight = 19.sp
+          text = "RepostSweep akan menghapus $countLabel dengan jeda acak aman (${state.settings.minDelaySec}–${state.settings.maxDelaySec} detik). Kamu bisa lihat countdown angka langsung & Pause/Stop kapan saja.$dryNote",
+          color = InkSecondary,
+          fontSize = 13.5.sp,
+          lineHeight = 20.sp
         )
       },
       confirmButton = {
@@ -257,15 +276,15 @@ fun DashboardScreen(
             showDeleteConfirm = false
             onStartDeleteAll()
           },
-          colors = ButtonDefaults.buttonColors(containerColor = TikTokRose, contentColor = Color.White),
-          shape = RoundedCornerShape(10.dp)
+          colors = ButtonDefaults.buttonColors(containerColor = AccentRose, contentColor = Color.White),
+          shape = RoundedCornerShape(12.dp)
         ) {
           Text("Ya, Delete All", fontWeight = FontWeight.Bold)
         }
       },
       dismissButton = {
         TextButton(onClick = { showDeleteConfirm = false }) {
-          Text("Batal", color = TextSecondary)
+          Text("Batal", color = InkSecondary)
         }
       }
     )
@@ -276,20 +295,14 @@ fun DashboardScreen(
     val handle = state.account?.username?.let { "@$it" } ?: "akun TikTok ini"
     AlertDialog(
       onDismissRequest = { showLogoutConfirm = false },
-      containerColor = SurfaceElevated,
-      title = {
-        Text(
-          text = "Log Out dari Akun?",
-          color = TextPrimary,
-          fontWeight = FontWeight.Bold
-        )
-      },
+      containerColor = CardWhite,
+      title = { Text("Log Out dari Akun?", color = InkPrimary, fontWeight = FontWeight.Bold) },
       text = {
         Text(
-          text = "Kamu akan keluar dari $handle. Semua cookie sesi TikTok dan riwayat scan di aplikasi ini akan dihapus bersih dari perangkat.",
-          color = TextSecondary,
-          fontSize = 13.sp,
-          lineHeight = 19.sp
+          text = "Kamu akan keluar dari $handle. Semua cookie sesi TikTok dan riwayat scan akan dihapus bersih dari perangkat.",
+          color = InkSecondary,
+          fontSize = 13.5.sp,
+          lineHeight = 20.sp
         )
       },
       confirmButton = {
@@ -298,132 +311,22 @@ fun DashboardScreen(
             showLogoutConfirm = false
             onLogout()
           },
-          colors = ButtonDefaults.buttonColors(containerColor = TikTokRose, contentColor = Color.White),
-          shape = RoundedCornerShape(10.dp)
+          colors = ButtonDefaults.buttonColors(containerColor = AccentRose, contentColor = Color.White),
+          shape = RoundedCornerShape(12.dp)
         ) {
           Text("Ya, Log Out", fontWeight = FontWeight.Bold)
         }
       },
       dismissButton = {
         TextButton(onClick = { showLogoutConfirm = false }) {
-          Text("Batal", color = TextSecondary)
+          Text("Batal", color = InkSecondary)
         }
       }
     )
   }
 }
 
-@Composable
-private fun DashboardTopBar(
-  state: SweepUiState,
-  onOpenBrowser: () -> Unit,
-  onRequestLogout: () -> Unit
-) {
-  val username = state.account?.username ?: "akun_tiktok"
-  val initials = username.take(2).uppercase().ifEmpty { "TT" }
-  val isDemo = state.authState == AuthState.DEMO_MODE
-
-  Surface(color = SurfaceDark, modifier = Modifier.fillMaxWidth()) {
-    Column(modifier = Modifier.statusBarsPadding()) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        // User Avatar Circle
-        Box(
-          modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(TikTokCyan, ElectricViolet, TikTokRose))),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(
-            text = initials,
-            color = ObsidianBg,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 13.sp
-          )
-        }
-
-        Spacer(Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-              text = "@$username",
-              color = TextPrimary,
-              fontWeight = FontWeight.Bold,
-              fontSize = 14.5.sp,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-            if (isDemo) {
-              Spacer(Modifier.width(6.dp))
-              Box(
-                modifier = Modifier
-                  .clip(CircleShape)
-                  .background(StatusAmberSoft)
-                  .padding(horizontal = 6.dp, vertical = 1.dp)
-              ) {
-                Text("DEMO", color = StatusAmber, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
-              }
-            }
-          }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            val dotColor = when (state.mode) {
-              EngineMode.SCANNING -> TikTokCyan
-              EngineMode.DELETING -> TikTokRose
-              EngineMode.PAUSED, EngineMode.CAPTCHA_PAUSED -> StatusAmber
-              else -> StatusGreen
-            }
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-              text = when (state.mode) {
-                EngineMode.SCANNING -> "Memindai repost..."
-                EngineMode.DELETING -> "Menghapus repost..."
-                EngineMode.PAUSED -> "Dijeda"
-                EngineMode.CAPTCHA_PAUSED -> "Butuh verifikasi"
-                EngineMode.COMPLETED -> "Semua repost bersih"
-                EngineMode.IDLE -> if (isDemo) "Simulasi aktif" else "Terhubung ke TikTok"
-              },
-              color = TextSecondary,
-              fontSize = 11.5.sp
-            )
-          }
-        }
-
-        if (!isDemo) {
-          IconButton(onClick = onOpenBrowser) {
-            Icon(
-              imageVector = Icons.Rounded.Language,
-              contentDescription = "Buka Browser TikTok",
-              tint = TikTokCyan
-            )
-          }
-        }
-
-        IconButton(onClick = onRequestLogout) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Logout,
-            contentDescription = "Log Out",
-            tint = TextSecondary
-          )
-        }
-      }
-      HorizontalDivider(color = BorderSubtle)
-    }
-  }
-}
-
-/* ---------------- Tab 1: Beranda (Scan & Live 1000 -> 0 Countdown) ---------------- */
+/* ---------------- Tab 1: Beranda (Royal Blue Hero + Overlapping Floating White Card + Ticket Summary) ---------------- */
 
 @Composable
 private fun HomeTab(
@@ -433,12 +336,19 @@ private fun HomeTab(
   onPauseResume: () -> Unit,
   onStopJob: () -> Unit,
   onOpenBrowser: () -> Unit,
+  onRequestLogout: () -> Unit,
+  onSeeAllList: () -> Unit,
+  onSelectPreset: (DelayPreset) -> Unit,
+  onToggleDryRun: (Boolean) -> Unit,
   onExportCsv: () -> Unit,
   onExportJson: () -> Unit
 ) {
+  var heroTab by remember { mutableIntStateOf(0) } // 0 = Kontrol Utama, 1 = Cepat & Aman
+  val username = state.account?.username ?: "akun_tiktok"
+  val initials = username.take(2).uppercase().ifEmpty { "TT" }
+  val isDemo = state.authState == AuthState.DEMO_MODE
   val doneCount = if (state.settings.dryRun) state.stats.dryRunCount else state.stats.deleted
   val etaSec = SweepLogic.estimateRemainingSeconds(state.stats.remaining, state.settings)
-  val isIdleOrDone = state.mode == EngineMode.IDLE || state.mode == EngineMode.COMPLETED
   val isDeletingOrPaused = state.mode == EngineMode.DELETING ||
     state.mode == EngineMode.PAUSED ||
     state.mode == EngineMode.CAPTCHA_PAUSED
@@ -447,303 +357,593 @@ private fun HomeTab(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
-    // Safety / CAPTCHA Banner
-    if (state.mode == EngineMode.CAPTCHA_PAUSED && state.safetyAlert != null) {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = StatusAmberSoft),
-        border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.6f)),
-        shape = RoundedCornerShape(16.dp)
+    // 1. Curved Royal Blue Greeting Hero Header (exact vibe of reference screenshot #1!)
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(176.dp)
+        .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+        .background(Brush.linearGradient(listOf(BrandBlueDark, BrandBlue, BrandBlueLight)))
+    ) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        drawCircle(
+          color = Color.White.copy(alpha = 0.08f),
+          radius = size.width * 0.36f,
+          center = Offset(size.width * 0.90f, size.height * 0.15f)
+        )
+        drawCircle(
+          color = AccentSky.copy(alpha = 0.22f),
+          radius = size.width * 0.22f,
+          center = Offset(size.width * 0.14f, size.height * 0.90f)
+        )
+      }
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .statusBarsPadding()
+          .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = StatusAmber)
-            Spacer(Modifier.width(8.dp))
-            Text(
-              text = "Verifikasi / Anti-Limit TikTok",
-              color = StatusAmber,
-              fontWeight = FontWeight.Bold,
-              fontSize = 13.5.sp
-            )
-          }
-          Spacer(Modifier.height(6.dp))
+        // User Avatar Circle
+        Box(
+          modifier = Modifier
+            .size(46.dp)
+            .clip(CircleShape)
+            .background(Color.White)
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(BrandBlueSoft),
+          contentAlignment = Alignment.Center
+        ) {
           Text(
-            text = state.safetyAlert.message,
-            color = Color(0xFFFDE68A),
-            fontSize = 12.sp
+            text = initials,
+            color = BrandBlueDark,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp
           )
-          Spacer(Modifier.height(10.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-              onClick = onOpenBrowser,
-              colors = ButtonDefaults.buttonColors(containerColor = StatusAmber, contentColor = ObsidianBg),
-              shape = RoundedCornerShape(10.dp)
-            ) {
-              Text("Buka Verifikasi", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-            OutlinedButton(
-              onClick = onPauseResume,
-              border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.5f)),
-              shape = RoundedCornerShape(10.dp)
-            ) {
-              Text("Lanjutkan", color = StatusAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = timeGreetingIndonesian(),
+            color = Color.White.copy(alpha = 0.84f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+          )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+              text = "@$username",
+              color = Color.White,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = 17.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            if (isDemo) {
+              Spacer(Modifier.width(6.dp))
+              Box(
+                modifier = Modifier
+                  .clip(CircleShape)
+                  .background(StatusAmberWarm)
+                  .padding(horizontal = 6.dp, vertical = 1.dp)
+              ) {
+                Text("DEMO", color = InkPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
+              }
             }
           }
         }
+
+        if (!isDemo) {
+          HeaderCircleIconButton(
+            icon = Icons.Rounded.Language,
+            contentDescription = "Browser TikTok",
+            onClick = onOpenBrowser
+          )
+          Spacer(Modifier.width(8.dp))
+        }
+
+        HeaderCircleIconButton(
+          icon = Icons.AutoMirrored.Rounded.Logout,
+          contentDescription = "Log Out",
+          onClick = onRequestLogout
+        )
       }
     }
 
-    // Centerpiece Hero Card with Animated Circular Countdown Ring
-    Card(
-      colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-      border = BorderStroke(1.dp, BorderSubtle),
-      shape = RoundedCornerShape(22.dp),
-      modifier = Modifier.fillMaxWidth()
+    // 2. Overlapping Floating Pure White Hero Card
+    Surface(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 18.dp)
+        .offset(y = (-48).dp),
+      shape = RoundedCornerShape(26.dp),
+      color = CardWhite,
+      shadowElevation = 10.dp,
+      border = BorderStroke(1.dp, BorderCard)
     ) {
       Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 18.dp, vertical = 22.dp),
+        modifier = Modifier.padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
-        RepostCountdownRing(
-          mode = state.mode,
-          stats = state.stats,
-          hasCompletedScan = state.hasCompletedScan,
-          isDryRun = state.settings.dryRun
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        // Live Status & Current Video Pill
-        Text(
-          text = state.stats.currentAction,
-          color = TextPrimary,
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-          textAlign = TextAlign.Center,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // Sub-meta badges (ETA / Delay Countdown / Dry Run)
+        // Segmented Pill Switch inside Floating Card
         Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(InputSurface)
+            .padding(4.dp)
         ) {
-          if (state.stats.remaining > 0 && state.authState != AuthState.DEMO_MODE) {
-            StatusChip("ETA ~${SweepLogic.formatDuration(etaSec)}", TextSecondary)
-          }
-          if (state.stats.currentDelayMs > 0L && state.mode == EngineMode.DELETING) {
-            val secStr = String.format("%.1f", state.stats.currentDelayMs / 1000.0)
-            StatusChip(
-              if (state.stats.cooldownActive) "Cooldown ${secStr}d" else "Jeda aman ${secStr}d",
-              TikTokCyan
-            )
-          }
-          if (state.settings.dryRun) {
-            StatusChip("Mode Simulasi", StatusAmber)
-          }
+          HomeSegmentPill("Scan & Hapus", heroTab == 0, { heroTab = 0 }, Modifier.weight(1f))
+          HomeSegmentPill("Kecepatan", heroTab == 1, { heroTab = 1 }, Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Primary Action Controls based on current EngineMode
-        when {
-          state.mode == EngineMode.SCANNING -> {
-            OutlinedButton(
-              onClick = onStopJob,
+        if (heroTab == 0) {
+          // Safety Alert if CAPTCHA/rate-limit triggered
+          if (state.mode == EngineMode.CAPTCHA_PAUSED && state.safetyAlert != null) {
+            Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
-              shape = RoundedCornerShape(14.dp),
-              border = BorderStroke(1.dp, TikTokRose.copy(alpha = 0.6f))
+                .clip(RoundedCornerShape(14.dp))
+                .background(StatusAmberSoft)
+                .padding(12.dp)
             ) {
-              Icon(Icons.Rounded.Stop, contentDescription = null, tint = TikTokRose)
-              Spacer(Modifier.width(8.dp))
-              Text("Hentikan Scan", color = TikTokRose, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+              Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = StatusAmber, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("Verifikasi Diperlukan", color = StatusAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(state.safetyAlert.message, color = InkPrimary, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Button(
+                    onClick = onOpenBrowser,
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusAmber, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                  ) {
+                    Text("Buka Verifikasi", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                  }
+                  OutlinedButton(
+                    onClick = onPauseResume,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, StatusAmber)
+                  ) {
+                    Text("Lanjutkan", color = StatusAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                  }
+                }
+              }
+            }
+            Spacer(Modifier.height(14.dp))
+          }
+
+          // Animated Circular Countdown Ring (1.000 -> 0)
+          RepostCountdownRing(
+            mode = state.mode,
+            stats = state.stats,
+            hasCompletedScan = state.hasCompletedScan,
+            isDryRun = state.settings.dryRun
+          )
+
+          Spacer(Modifier.height(10.dp))
+
+          Text(
+            text = state.stats.currentAction,
+            color = InkPrimary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.5.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+
+          Spacer(Modifier.height(8.dp))
+
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            if (state.stats.remaining > 0 && !isDemo) {
+              SoftPillChip("ETA ~${SweepLogic.formatDuration(etaSec)}", BrandBlueSoft, BrandBlue)
+            }
+            if (state.stats.currentDelayMs > 0L && state.mode == EngineMode.DELETING) {
+              val secStr = String.format("%.1f", state.stats.currentDelayMs / 1000.0)
+              SoftPillChip(
+                if (state.stats.cooldownActive) "Cooldown ${secStr}d" else "Jeda ${secStr}d",
+                StatusAmberSoft,
+                StatusAmber
+              )
+            }
+            if (state.settings.dryRun) {
+              SoftPillChip("Simulasi ON", StatusAmberSoft, StatusAmber)
             }
           }
 
-          isDeletingOrPaused -> {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              val isPaused = state.mode == EngineMode.PAUSED || state.mode == EngineMode.CAPTCHA_PAUSED
-              Button(
-                onClick = onPauseResume,
-                modifier = Modifier
-                  .weight(1f)
-                  .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = if (isPaused) TikTokCyan else StatusAmberSoft,
-                  contentColor = if (isPaused) ObsidianBg else StatusAmber
-                )
-              ) {
-                Icon(
-                  imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                  contentDescription = null
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                  text = if (isPaused) "Lanjutkan" else "Jeda",
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 14.sp
-                )
-              }
+          Spacer(Modifier.height(18.dp))
 
+          // Primary CTA Buttons
+          when {
+            state.mode == EngineMode.SCANNING -> {
               OutlinedButton(
                 onClick = onStopJob,
                 modifier = Modifier
-                  .weight(1f)
+                  .fillMaxWidth()
                   .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, TikTokRose.copy(alpha = 0.6f))
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, AccentRose)
               ) {
-                Icon(Icons.Rounded.Stop, contentDescription = null, tint = TikTokRose)
-                Spacer(Modifier.width(6.dp))
-                Text("Stop", color = TikTokRose, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Icon(Icons.Rounded.Stop, contentDescription = null, tint = AccentRose)
+                Spacer(Modifier.width(8.dp))
+                Text("Hentikan Scan", color = AccentRose, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
               }
             }
-          }
 
-          state.mode == EngineMode.COMPLETED -> {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              OutlinedButton(
-                onClick = onExportCsv,
+            isDeletingOrPaused -> {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                val isPaused = state.mode == EngineMode.PAUSED || state.mode == EngineMode.CAPTCHA_PAUSED
+                Button(
+                  onClick = onPauseResume,
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                  shape = RoundedCornerShape(16.dp),
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isPaused) BrandBlue else StatusAmberSoft,
+                    contentColor = if (isPaused) Color.White else StatusAmber
+                  )
+                ) {
+                  Icon(if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = null)
+                  Spacer(Modifier.width(6.dp))
+                  Text(if (isPaused) "Lanjutkan" else "Jeda", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+
+                OutlinedButton(
+                  onClick = onStopJob,
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+                  shape = RoundedCornerShape(16.dp),
+                  border = BorderStroke(1.5.dp, AccentRose)
+                ) {
+                  Icon(Icons.Rounded.Stop, contentDescription = null, tint = AccentRose)
+                  Spacer(Modifier.width(6.dp))
+                  Text("Stop", color = AccentRose, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+              }
+            }
+
+            state.mode == EngineMode.COMPLETED -> {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                Button(
+                  onClick = onExportCsv,
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                  shape = RoundedCornerShape(14.dp),
+                  colors = ButtonDefaults.buttonColors(containerColor = BrandBlue, contentColor = Color.White)
+                ) {
+                  Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("Export CSV", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                  onClick = onExportJson,
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                  shape = RoundedCornerShape(14.dp),
+                  border = BorderStroke(1.dp, DividerLight)
+                ) {
+                  Icon(Icons.Rounded.Download, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("JSON", color = InkPrimary, fontWeight = FontWeight.Bold)
+                }
+              }
+              Spacer(Modifier.height(8.dp))
+              TextButton(onClick = onStartScan) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Scan Ulang Profil", color = BrandBlue, fontWeight = FontWeight.SemiBold)
+              }
+            }
+
+            state.hasCompletedScan && state.stats.remaining > 0 -> {
+              Button(
+                onClick = onRequestDeleteAll,
                 modifier = Modifier
-                  .weight(1f)
-                  .height(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, TikTokCyan.copy(alpha = 0.55f))
+                  .fillMaxWidth()
+                  .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AccentRose, contentColor = Color.White)
               ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, tint = TikTokCyan, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Export CSV", color = TikTokCyan, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                  text = "Delete All Repost (${formatNumberId(state.stats.remaining)})",
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 15.sp
+                )
               }
+              Spacer(Modifier.height(10.dp))
               OutlinedButton(
-                onClick = onExportJson,
+                onClick = onStartScan,
                 modifier = Modifier
-                  .weight(1f)
-                  .height(48.dp),
+                  .fillMaxWidth()
+                  .height(46.dp),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, BorderStrong)
+                border = BorderStroke(1.dp, DividerLight)
               ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Export JSON", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Scan Ulang Repost", color = BrandBlue, fontWeight = FontWeight.SemiBold)
               }
             }
-            Spacer(Modifier.height(10.dp))
-            TextButton(onClick = onStartScan) {
-              Icon(Icons.Rounded.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(6.dp))
-              Text("Scan Ulang Profil", color = TextSecondary, fontSize = 13.sp)
+
+            else -> {
+              Button(
+                onClick = onStartScan,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue, contentColor = Color.White)
+              ) {
+                Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Scan Semua Repost", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+              }
             }
           }
-
-          isIdleOrDone && state.hasCompletedScan && state.stats.remaining > 0 -> {
-            // Scan done -> Hero Delete All CTA!
-            GradientPrimaryButton(
-              text = "Delete All Repost (${formatNumberId(state.stats.remaining)})",
-              icon = Icons.Rounded.DeleteSweep,
-              onClick = onRequestDeleteAll
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-              onClick = onStartScan,
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-              shape = RoundedCornerShape(14.dp),
-              border = BorderStroke(1.dp, BorderStrong)
-            ) {
-              Icon(Icons.Rounded.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-              Spacer(Modifier.width(8.dp))
-              Text("Scan Ulang Repost", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-            }
-          }
-
-          else -> {
-            // Initial state -> Hero Scan CTA!
-            Button(
-              onClick = onStartScan,
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-              shape = RoundedCornerShape(15.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = TikTokCyan, contentColor = ObsidianBg)
-            ) {
-              Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(22.dp))
-              Spacer(Modifier.width(8.dp))
-              Text("Scan Semua Repost", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            }
-          }
-        }
-      }
-    }
-
-    // 3-Column Live Stats Strip
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-      StatTile(
-        label = "Total Scan",
-        value = formatNumberId(state.stats.totalScanned),
-        accent = TikTokCyan,
-        modifier = Modifier.weight(1f)
-      )
-      StatTile(
-        label = if (state.settings.dryRun) "Simulasi" else "Terhapus",
-        value = formatNumberId(doneCount),
-        accent = StatusGreen,
-        modifier = Modifier.weight(1f)
-      )
-      StatTile(
-        label = "Gagal / Lewat",
-        value = formatNumberId(state.stats.failed),
-        accent = TikTokRose,
-        modifier = Modifier.weight(1f)
-      )
-    }
-
-    // Helpful tip when logged into real TikTok
-    if (state.authState == AuthState.LOGGED_IN && !state.hasCompletedScan && state.mode == EngineMode.IDLE) {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-        border = BorderStroke(1.dp, BorderSubtle),
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Row(
-          modifier = Modifier.padding(14.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Icon(Icons.Rounded.Language, contentDescription = null, tint = TikTokCyan, modifier = Modifier.size(20.dp))
-          Spacer(Modifier.width(10.dp))
+        } else {
+          // Quick Speed & Dry-Run Panel right inside the Home floating card!
           Text(
-            text = "Tips: Jika saat scan TikTok meminta verifikasi atau profil belum terbuka, ketuk ikon bola dunia di pojok kanan atas untuk melihat browser TikTok langsung.",
-            color = TextSecondary,
-            fontSize = 11.5.sp,
-            lineHeight = 16.5.sp
+            text = "Pilih Kecepatan Anti-Limit",
+            color = InkPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth()
+          )
+          Spacer(Modifier.height(10.dp))
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DelayPreset.entries.forEach { preset ->
+              val active = state.settings.minDelaySec == preset.minSec &&
+                state.settings.maxDelaySec == preset.maxSec
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(if (active) BrandBlueSoft else InputSurface)
+                  .border(1.5.dp, if (active) BrandBlue else Color.Transparent, RoundedCornerShape(14.dp))
+                  .clickable { onSelectPreset(preset) }
+                  .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = preset.label,
+                  color = if (active) BrandBlueDark else InkPrimary,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 13.5.sp
+                )
+                if (active) {
+                  Icon(Icons.Rounded.Verified, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
+                }
+              }
+            }
+          }
+          Spacer(Modifier.height(14.dp))
+          HorizontalDivider(color = DividerLight)
+          Spacer(Modifier.height(10.dp))
+          LightSwitchRow(
+            title = "Mode Simulasi (Dry Run)",
+            subtitle = "Tes alur hapus tanpa menghapus sungguhan",
+            checked = state.settings.dryRun,
+            onCheckedChange = onToggleDryRun
           )
         }
       }
+    }
+
+    // 3. "Ringkasan Repost" Section with Golden-Striped Ticket Card (exact homage to Reference #1!)
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .offset(y = (-28).dp)
+        .padding(horizontal = 18.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Column {
+          Text(
+            text = "Ringkasan Pembersihan",
+            color = InkPrimary,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 16.5.sp
+          )
+          Text(
+            text = "Pantau progres dari total scan hingga 0",
+            color = InkSecondary,
+            fontSize = 12.sp
+          )
+        }
+        Box(
+          modifier = Modifier
+            .clip(CircleShape)
+            .border(1.dp, BrandBlue.copy(alpha = 0.4f), CircleShape)
+            .clickable(onClick = onSeeAllList)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+          Text("Lihat Daftar", color = BrandBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        }
+      }
+
+      Spacer(Modifier.height(12.dp))
+
+      // Ticket-Style Accent Summary Card
+      Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        border = BorderStroke(1.dp, BorderCard)
+      ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+          // Warm Golden Left Accent Strip (like screenshot #1's flight ticket card!)
+          Box(
+            modifier = Modifier
+              .width(56.dp)
+              .height(122.dp)
+              .background(
+                Brush.verticalGradient(listOf(StatusAmberWarm.copy(alpha = 0.45f), StatusAmberSoft))
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            Box(
+              modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(CardWhite),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.DeleteSweep,
+                contentDescription = null,
+                tint = StatusAmber,
+                modifier = Modifier.size(19.dp)
+              )
+            }
+          }
+
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column {
+                Text("Total Scan", color = InkMuted, fontSize = 11.sp)
+                Text(
+                  text = formatNumberId(state.stats.totalScanned),
+                  color = InkPrimary,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 22.sp
+                )
+              }
+
+              Box(
+                modifier = Modifier
+                  .size(30.dp)
+                  .clip(CircleShape)
+                  .background(BrandBlue),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(16.dp)
+                )
+              }
+
+              Column(horizontalAlignment = Alignment.End) {
+                Text("Tersisa", color = InkMuted, fontSize = 11.sp)
+                Text(
+                  text = formatNumberId(state.stats.remaining),
+                  color = if (state.stats.remaining == 0 && state.stats.totalScanned > 0) StatusGreen else BrandBlue,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 22.sp
+                )
+              }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = DividerLight)
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Text(
+                text = "${if (state.settings.dryRun) "Simulasi" else "Terhapus"}: ${formatNumberId(doneCount)}",
+                color = StatusGreen,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp
+              )
+              Text(
+                text = "Gagal/Lewat: ${formatNumberId(state.stats.failed)}",
+                color = if (state.stats.failed > 0) AccentRose else InkSecondary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.5.sp
+              )
+            }
+          }
+        }
+      }
+
+      // Preview horizontal cards of scanned items (inspired by Screenshot #2!)
+      if (state.items.isNotEmpty()) {
+        Spacer(Modifier.height(18.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Repost Terdeteksi",
+            color = InkPrimary,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 16.sp
+          )
+          Text(
+            text = "Lihat Semua",
+            color = BrandBlue,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp,
+            modifier = Modifier.clickable(onClick = onSeeAllList)
+          )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          state.items.take(8).forEach { item ->
+            MiniRepostPreviewCard(item)
+          }
+        }
+      }
+      Spacer(Modifier.height(16.dp))
     }
   }
 }
 
-/* ---------------- Tab 2: Daftar Repost & Export ---------------- */
+/* ---------------- Tab 2: Daftar Repost & Export (Reference Screenshot #2 Style!) ---------------- */
 
 @Composable
 private fun RepostListTab(
@@ -752,12 +952,13 @@ private fun RepostListTab(
   onExportJson: (deletedOnly: Boolean) -> Unit
 ) {
   var searchQuery by remember { mutableStateOf("") }
-  var filterIndex by remember { mutableIntStateOf(0) } // 0=Semua, 1=Tersisa, 2=Terhapus
+  var filterIndex by remember { mutableIntStateOf(0) } // 0=Semua, 1=Tersisa, 2=Terhapus, 3=Gagal
 
   val filtered = remember(state.items, searchQuery, filterIndex) {
     val byStatus = when (filterIndex) {
       1 -> state.items.filter { it.status == RepostStatus.QUEUED }
       2 -> state.items.filter { it.status == RepostStatus.DELETED || it.status == RepostStatus.DRY_RUN }
+      3 -> state.items.filter { it.status == RepostStatus.FAILED }
       else -> state.items
     }
     val q = searchQuery.trim().lowercase()
@@ -771,72 +972,69 @@ private fun RepostListTab(
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(16.dp),
+      .background(PageCanvas)
+      .statusBarsPadding()
+      .padding(horizontal = 18.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    // Export Action Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-      border = BorderStroke(1.dp, BorderSubtle),
-      shape = RoundedCornerShape(16.dp),
-      modifier = Modifier.fillMaxWidth()
+    // Clean Light Header
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
     ) {
-      Column(modifier = Modifier.padding(14.dp)) {
+      Column {
         Text(
-          text = "Export Riwayat Repost",
-          color = TextPrimary,
-          fontWeight = FontWeight.Bold,
-          fontSize = 14.sp
+          text = "Daftar Repost",
+          color = InkPrimary,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 22.sp
         )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilterPill("Semua", filterIndex == 0, { filterIndex = 0 }, Modifier.weight(1f))
-          FilterPill("Tersisa", filterIndex == 1, { filterIndex = 1 }, Modifier.weight(1f))
-          FilterPill("Terhapus", filterIndex == 2, { filterIndex = 2 }, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(
-            onClick = { onExportCsv(filterIndex == 2) },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, TikTokCyan.copy(alpha = 0.55f))
-          ) {
-            Icon(Icons.Rounded.Download, contentDescription = null, tint = TikTokCyan, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("CSV", color = TikTokCyan, fontWeight = FontWeight.Bold)
-          }
-          OutlinedButton(
-            onClick = { onExportJson(filterIndex == 2) },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, BorderStrong)
-          ) {
-            Icon(Icons.Rounded.Download, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("JSON", color = TextPrimary, fontWeight = FontWeight.Bold)
-          }
-        }
+        Text(
+          text = "${formatNumberId(state.items.size)} video dipindai • @${state.account?.username ?: "tiktok"}",
+          color = BrandBlue,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium
+        )
+      }
+
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SmallExportChip("CSV") { onExportCsv(filterIndex == 2) }
+        SmallExportChip("JSON") { onExportJson(filterIndex == 2) }
       }
     }
 
+    // Soft Rounded Pill Search Bar (exact look of Screenshot #2!)
     OutlinedTextField(
       value = searchQuery,
       onValueChange = { searchQuery = it },
-      leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted) },
-      placeholder = { Text("Cari @author atau deskripsi video...", color = TextMuted, fontSize = 13.sp) },
+      leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = InkSecondary) },
+      placeholder = { Text("Cari @author atau deskripsi...", color = InkMuted, fontSize = 13.5.sp) },
       singleLine = true,
       modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(16.dp),
       colors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = TikTokCyan,
-        unfocusedBorderColor = BorderSubtle,
-        focusedContainerColor = SurfaceDark,
-        unfocusedContainerColor = SurfaceDark,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary
+        focusedBorderColor = BrandBlue,
+        unfocusedBorderColor = Color.Transparent,
+        focusedContainerColor = CardWhite,
+        unfocusedContainerColor = CardWhite,
+        focusedTextColor = InkPrimary,
+        unfocusedTextColor = InkPrimary
       )
     )
+
+    // Horizontal Royal Blue / White Filter Pills (exact look of Screenshot #2!)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      CategoryFilterChip("Semua", filterIndex == 0) { filterIndex = 0 }
+      CategoryFilterChip("Tersisa", filterIndex == 1) { filterIndex = 1 }
+      CategoryFilterChip("Terhapus", filterIndex == 2) { filterIndex = 2 }
+      CategoryFilterChip("Gagal", filterIndex == 3) { filterIndex = 3 }
+    }
 
     if (filtered.isEmpty()) {
       Box(
@@ -851,18 +1049,18 @@ private fun RepostListTab(
           } else {
             "Tidak ada repost yang cocok dengan filter ini."
           },
-          color = TextMuted,
-          fontSize = 13.sp,
+          color = InkMuted,
+          fontSize = 13.5.sp,
           textAlign = TextAlign.Center
         )
       }
     } else {
       LazyColumn(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         items(filtered, key = { it.id }) { item ->
-          RepostRowCard(item)
+          LightRepostRowCard(item)
         }
       }
     }
@@ -887,80 +1085,114 @@ private fun SettingsAndLogsTab(
   Column(
     modifier = Modifier
       .fillMaxSize()
+      .background(PageCanvas)
+      .statusBarsPadding()
       .verticalScroll(rememberScrollState())
-      .padding(16.dp),
+      .padding(horizontal = 18.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
+    Text(
+      text = "Pengaturan",
+      color = InkPrimary,
+      fontWeight = FontWeight.ExtraBold,
+      fontSize = 22.sp
+    )
+
     // Anti-Limit Settings Card
     Card(
-      colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-      border = BorderStroke(1.dp, BorderSubtle),
-      shape = RoundedCornerShape(16.dp),
+      colors = CardDefaults.cardColors(containerColor = CardWhite),
+      elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+      border = BorderStroke(1.dp, BorderCard),
+      shape = RoundedCornerShape(22.dp),
       modifier = Modifier.fillMaxWidth()
     ) {
-      Column(modifier = Modifier.padding(14.dp)) {
+      Column(modifier = Modifier.padding(16.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text("Jeda Anti-Limit", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-          Text(
-            text = "${String.format("%.1f", state.settings.minDelaySec)}–${String.format("%.1f", state.settings.maxDelaySec)}d",
-            color = TikTokCyan,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.5.sp
+          Text("Jeda Anti-Limit", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SoftPillChip(
+            "${String.format("%.1f", state.settings.minDelaySec)}–${String.format("%.1f", state.settings.maxDelaySec)}d",
+            BrandBlueSoft,
+            BrandBlue
           )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           DelayPreset.entries.forEach { preset ->
             val active = state.settings.minDelaySec == preset.minSec &&
               state.settings.maxDelaySec == preset.maxSec
-            FilterPill(preset.label, active, { onSelectPreset(preset) }, Modifier.weight(1f))
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .clip(CircleShape)
+                .background(if (active) BrandBlue else InputSurface)
+                .clickable { onSelectPreset(preset) }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = preset.label.substringBefore(" "),
+                color = if (active) Color.White else InkSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold
+              )
+            }
           }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Text("Jeda Minimum: ${String.format("%.1f", state.settings.minDelaySec)} detik", color = TextSecondary, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        Text("Jeda Minimum: ${String.format("%.1f", state.settings.minDelaySec)} detik", color = InkSecondary, fontSize = 12.sp)
         Slider(
           value = state.settings.minDelaySec,
           onValueChange = { onMinDelayChange((it * 2f).roundToInt() / 2f) },
           valueRange = 1.0f..10.0f,
-          colors = SliderDefaults.colors(thumbColor = TikTokCyan, activeTrackColor = TikTokCyan)
+          colors = SliderDefaults.colors(thumbColor = BrandBlue, activeTrackColor = BrandBlue)
         )
 
-        Text("Jeda Maksimum: ${String.format("%.1f", state.settings.maxDelaySec)} detik", color = TextSecondary, fontSize = 12.sp)
+        Text("Jeda Maksimum: ${String.format("%.1f", state.settings.maxDelaySec)} detik", color = InkSecondary, fontSize = 12.sp)
         Slider(
           value = state.settings.maxDelaySec,
           onValueChange = { onMaxDelayChange((it * 2f).roundToInt() / 2f) },
           valueRange = state.settings.minDelaySec..15.0f,
-          colors = SliderDefaults.colors(thumbColor = TikTokRose, activeTrackColor = TikTokRose)
+          colors = SliderDefaults.colors(thumbColor = AccentRose, activeTrackColor = AccentRose)
         )
 
         Spacer(Modifier.height(4.dp))
-        Text("Batas Hapus per Sesi", color = TextSecondary, fontSize = 12.sp)
-        Spacer(Modifier.height(6.dp))
+        Text("Batas Hapus per Sesi", color = InkSecondary, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           listOf(0 to "Semua", 50 to "50", 100 to "100", 250 to "250", 500 to "500").forEach { (lim, lbl) ->
-            FilterPill(lbl, state.settings.maxPerSession == lim, { onMaxSessionChange(lim) }, Modifier.weight(1f))
+            val active = state.settings.maxPerSession == lim
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .clip(CircleShape)
+                .background(if (active) BrandBlue else InputSurface)
+                .clickable { onMaxSessionChange(lim) }
+                .padding(vertical = 7.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(lbl, color = if (active) Color.White else InkSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
           }
         }
 
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = BorderSubtle)
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = DividerLight)
         Spacer(Modifier.height(10.dp))
 
-        SwitchSettingRow(
+        LightSwitchRow(
           title = "Istirahat Otomatis (Cooldown)",
           subtitle = "Jeda ekstra ${state.settings.cooldownSec}d tiap ${state.settings.cooldownEvery} repost dihapus",
           checked = state.settings.cooldownEnabled,
           onCheckedChange = onToggleCooldown
         )
         Spacer(Modifier.height(10.dp))
-        SwitchSettingRow(
+        LightSwitchRow(
           title = "Mode Simulasi (Dry Run)",
           subtitle = "Tes alur hapus tanpa menghapus repost sungguhan",
           checked = state.settings.dryRun,
@@ -969,31 +1201,31 @@ private fun SettingsAndLogsTab(
       }
     }
 
-    // Live Activity Log Card
+    // Live Activity Logs Card
     Card(
-      colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-      border = BorderStroke(1.dp, BorderSubtle),
-      shape = RoundedCornerShape(16.dp),
+      colors = CardDefaults.cardColors(containerColor = CardWhite),
+      elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+      border = BorderStroke(1.dp, BorderCard),
+      shape = RoundedCornerShape(22.dp),
       modifier = Modifier.fillMaxWidth()
     ) {
-      Column(modifier = Modifier.padding(14.dp)) {
+      Column(modifier = Modifier.padding(16.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text("Log Real-Time (${state.logs.size})", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          TextButton(onClick = onClearLogs, contentPadding = PaddingValues(horizontal = 6.dp)) {
-            Text("Bersihkan", color = TextSecondary, fontSize = 12.sp)
+          Text("Log Aktivitas (${state.logs.size})", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          TextButton(onClick = onClearLogs) {
+            Text("Bersihkan", color = BrandBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
           }
         }
-        Spacer(Modifier.height(6.dp))
         if (state.logs.isEmpty()) {
-          Text("Belum ada log aktivitas.", color = TextMuted, fontSize = 12.sp)
+          Text("Belum ada log aktivitas.", color = InkMuted, fontSize = 12.5.sp)
         } else {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.logs.takeLast(12).asReversed().forEach { entry ->
-              LogRow(entry)
+            state.logs.takeLast(10).asReversed().forEach { entry ->
+              LightLogRow(entry)
             }
           }
         }
@@ -1002,32 +1234,33 @@ private fun SettingsAndLogsTab(
 
     // Account & Log Out Card
     Card(
-      colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-      border = BorderStroke(1.dp, BorderSubtle),
-      shape = RoundedCornerShape(16.dp),
+      colors = CardDefaults.cardColors(containerColor = CardWhite),
+      elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+      border = BorderStroke(1.dp, BorderCard),
+      shape = RoundedCornerShape(22.dp),
       modifier = Modifier.fillMaxWidth()
     ) {
-      Column(modifier = Modifier.padding(14.dp)) {
-        Text("Akun & Sesi", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+      Column(modifier = Modifier.padding(16.dp)) {
+        Text("Akun & Sesi TikTok", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Spacer(Modifier.height(4.dp))
         Text(
-          text = "Masuk sebagai @${state.account?.username ?: "akun_tiktok"}",
-          color = TextSecondary,
-          fontSize = 12.5.sp
+          text = "Terhubung sebagai @${state.account?.username ?: "akun_tiktok"}",
+          color = InkSecondary,
+          fontSize = 13.sp
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         if (state.authState != AuthState.DEMO_MODE) {
           OutlinedButton(
             onClick = onOpenBrowser,
             modifier = Modifier
               .fillMaxWidth()
               .height(46.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, TikTokCyan.copy(alpha = 0.5f))
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.5f))
           ) {
-            Icon(Icons.Rounded.Language, contentDescription = null, tint = TikTokCyan, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Language, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Buka Browser TikTok", color = TikTokCyan, fontWeight = FontWeight.SemiBold)
+            Text("Buka Browser TikTok", color = BrandBlue, fontWeight = FontWeight.Bold)
           }
           Spacer(Modifier.height(8.dp))
         }
@@ -1036,98 +1269,41 @@ private fun SettingsAndLogsTab(
           modifier = Modifier
             .fillMaxWidth()
             .height(48.dp),
-          shape = RoundedCornerShape(12.dp),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = TikTokRoseSoft,
-            contentColor = TikTokRose
-          )
+          shape = RoundedCornerShape(14.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = AccentRoseSoft, contentColor = AccentRoseDark)
         ) {
           Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(Modifier.width(8.dp))
-          Text("Log Out dari Akun TikTok", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+          Text("Log Out dari Akun TikTok", fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
       }
     }
+    Spacer(Modifier.height(8.dp))
   }
 }
 
-/* ---------------- Polished Reusable Components ---------------- */
+/* ---------------- Polished Light Reusable Components ---------------- */
 
 @Composable
-private fun GradientPrimaryButton(
-  text: String,
+private fun HeaderCircleIconButton(
   icon: androidx.compose.ui.graphics.vector.ImageVector,
+  contentDescription: String,
   onClick: () -> Unit
 ) {
   Box(
     modifier = Modifier
-      .fillMaxWidth()
-      .height(54.dp)
-      .clip(RoundedCornerShape(15.dp))
-      .background(Brush.horizontalGradient(listOf(TikTokRose, Color(0xFFFF4D6D), ElectricViolet)))
+      .size(40.dp)
+      .clip(CircleShape)
+      .background(Color.White.copy(alpha = 0.18f))
       .clickable(onClick = onClick),
     contentAlignment = Alignment.Center
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-      Spacer(Modifier.width(8.dp))
-      Text(
-        text = text,
-        color = Color.White,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 15.sp
-      )
-    }
+    Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(20.dp))
   }
 }
 
 @Composable
-private fun StatTile(
-  label: String,
-  value: String,
-  accent: Color,
-  modifier: Modifier = Modifier
-) {
-  Card(
-    modifier = modifier,
-    colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-    border = BorderStroke(1.dp, BorderSubtle),
-    shape = RoundedCornerShape(14.dp)
-  ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(vertical = 12.dp, horizontal = 8.dp),
-      horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-      Text(label, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
-      Spacer(Modifier.height(4.dp))
-      Text(
-        text = value,
-        color = accent,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 18.sp
-      )
-    }
-  }
-}
-
-@Composable
-private fun StatusChip(text: String, color: Color) {
-  Box(
-    modifier = Modifier
-      .clip(RoundedCornerShape(8.dp))
-      .background(SurfaceElevated)
-      .border(1.dp, BorderSubtle, RoundedCornerShape(8.dp))
-      .padding(horizontal = 9.dp, vertical = 4.dp)
-  ) {
-    Text(text, color = color, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-  }
-}
-
-@Composable
-private fun FilterPill(
+private fun HomeSegmentPill(
   label: String,
   selected: Boolean,
   onClick: () -> Unit,
@@ -1135,26 +1311,190 @@ private fun FilterPill(
 ) {
   Box(
     modifier = modifier
-      .clip(RoundedCornerShape(9.dp))
-      .background(if (selected) TikTokCyanSoft else SurfaceElevated)
-      .border(1.dp, if (selected) TikTokCyan.copy(alpha = 0.55f) else BorderSubtle, RoundedCornerShape(9.dp))
+      .clip(CircleShape)
+      .background(if (selected) BrandBlue else Color.Transparent)
       .clickable(onClick = onClick)
-      .padding(vertical = 7.dp, horizontal = 4.dp),
+      .padding(vertical = 9.dp),
     contentAlignment = Alignment.Center
   ) {
     Text(
       text = label,
-      color = if (selected) TikTokCyan else TextSecondary,
-      fontSize = 11.sp,
-      fontWeight = FontWeight.SemiBold,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis
+      color = if (selected) Color.White else InkSecondary,
+      fontWeight = FontWeight.Bold,
+      fontSize = 12.5.sp
     )
   }
 }
 
 @Composable
-private fun SwitchSettingRow(
+private fun SoftPillChip(text: String, bg: Color, fg: Color) {
+  Box(
+    modifier = Modifier
+      .clip(CircleShape)
+      .background(bg)
+      .padding(horizontal = 10.dp, vertical = 4.dp)
+  ) {
+    Text(text, color = fg, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+  }
+}
+
+@Composable
+private fun SmallExportChip(label: String, onClick: () -> Unit) {
+  Row(
+    modifier = Modifier
+      .clip(CircleShape)
+      .background(CardWhite)
+      .border(1.dp, BrandBlue.copy(alpha = 0.35f), CircleShape)
+      .clickable(onClick = onClick)
+      .padding(horizontal = 10.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Icon(Icons.Rounded.Download, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(14.dp))
+    Spacer(Modifier.width(4.dp))
+    Text(label, color = BrandBlue, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+  }
+}
+
+@Composable
+private fun CategoryFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+  Box(
+    modifier = Modifier
+      .clip(CircleShape)
+      .background(if (selected) BrandBlue else CardWhite)
+      .border(1.dp, if (selected) BrandBlue else DividerLight, CircleShape)
+      .clickable(onClick = onClick)
+      .padding(horizontal = 16.dp, vertical = 8.dp)
+  ) {
+    Text(
+      text = label,
+      color = if (selected) Color.White else InkSecondary,
+      fontWeight = FontWeight.SemiBold,
+      fontSize = 12.5.sp
+    )
+  }
+}
+
+@Composable
+private fun MiniRepostPreviewCard(item: RepostRecord) {
+  val (bg, fg) = when (item.status) {
+    RepostStatus.QUEUED -> BrandBlueSoft to BrandBlue
+    RepostStatus.DELETED -> StatusGreenSoft to StatusGreen
+    RepostStatus.DRY_RUN -> StatusAmberSoft to StatusAmber
+    RepostStatus.FAILED -> AccentRoseSoft to AccentRoseDark
+  }
+
+  Card(
+    modifier = Modifier.width(164.dp),
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite),
+    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    border = BorderStroke(1.dp, BorderCard)
+  ) {
+    Column(modifier = Modifier.padding(12.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Box(
+          modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+          Text(item.status.label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        if (item.views.isNotEmpty()) {
+          Text(item.views, color = InkMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+      }
+      Spacer(Modifier.height(8.dp))
+      Text(
+        text = item.author.ifEmpty { item.id },
+        color = InkPrimary,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+      Spacer(Modifier.height(2.dp))
+      Text(
+        text = item.description.ifEmpty { "Video repost" },
+        color = InkSecondary,
+        fontSize = 11.5.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        lineHeight = 15.sp
+      )
+    }
+  }
+}
+
+@Composable
+private fun LightRepostRowCard(item: RepostRecord) {
+  val (bg, fg) = when (item.status) {
+    RepostStatus.QUEUED -> BrandBlueSoft to BrandBlue
+    RepostStatus.DELETED -> StatusGreenSoft to StatusGreen
+    RepostStatus.DRY_RUN -> StatusAmberSoft to StatusAmber
+    RepostStatus.FAILED -> AccentRoseSoft to AccentRoseDark
+  }
+  val initials = item.author.removePrefix("@").take(2).uppercase().ifEmpty { "RP" }
+
+  Card(
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, BorderCard),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(12.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Box(
+        modifier = Modifier
+          .size(40.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(BrandBlueSoft),
+        contentAlignment = Alignment.Center
+      ) {
+        Text(initials, color = BrandBlue, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+      }
+      Spacer(Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = item.author.ifEmpty { item.id },
+          color = InkPrimary,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.5.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Text(
+          text = item.description.ifEmpty { "Video repost" },
+          color = InkSecondary,
+          fontSize = 12.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+      Spacer(Modifier.width(8.dp))
+      Box(
+        modifier = Modifier
+          .clip(CircleShape)
+          .background(bg)
+          .padding(horizontal = 10.dp, vertical = 4.dp)
+      ) {
+        Text(item.status.label, color = fg, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+      }
+    }
+  }
+}
+
+@Composable
+private fun LightSwitchRow(
   title: String,
   subtitle: String,
   checked: Boolean,
@@ -1166,85 +1506,38 @@ private fun SwitchSettingRow(
     horizontalArrangement = Arrangement.SpaceBetween
   ) {
     Column(modifier = Modifier.weight(1f)) {
-      Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-      Text(subtitle, color = TextSecondary, fontSize = 11.5.sp)
+      Text(title, color = InkPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+      Text(subtitle, color = InkSecondary, fontSize = 11.5.sp)
     }
     Spacer(Modifier.width(10.dp))
     Switch(
       checked = checked,
       onCheckedChange = onCheckedChange,
       colors = SwitchDefaults.colors(
-        checkedThumbColor = ObsidianBg,
-        checkedTrackColor = TikTokCyan
+        checkedThumbColor = Color.White,
+        checkedTrackColor = BrandBlue
       )
     )
   }
 }
 
 @Composable
-private fun RepostRowCard(item: RepostRecord) {
-  val (bg, fg) = when (item.status) {
-    RepostStatus.QUEUED -> SurfaceElevated to TextSecondary
-    RepostStatus.DELETED -> StatusGreenSoft to StatusGreen
-    RepostStatus.DRY_RUN -> StatusAmberSoft to StatusAmber
-    RepostStatus.FAILED -> TikTokRoseSoft to TikTokRose
-  }
-
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(12.dp))
-      .background(SurfaceDark)
-      .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
-      .padding(12.dp),
-    verticalAlignment = Alignment.CenterVertically
-  ) {
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = item.author.ifEmpty { item.id },
-        color = TextPrimary,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-      Text(
-        text = item.description.ifEmpty { "Video repost" },
-        color = TextSecondary,
-        fontSize = 11.5.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-    }
-    Spacer(Modifier.width(10.dp))
-    Box(
-      modifier = Modifier
-        .clip(CircleShape)
-        .background(bg)
-        .padding(horizontal = 9.dp, vertical = 3.dp)
-    ) {
-      Text(item.status.label, color = fg, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-    }
-  }
-}
-
-@Composable
-private fun LogRow(entry: LogEntry) {
+private fun LightLogRow(entry: LogEntry) {
   val accent = when (entry.level) {
-    LogLevel.INFO -> TextMuted
-    LogLevel.SCAN -> TikTokCyan
+    LogLevel.INFO -> InkMuted
+    LogLevel.SCAN -> BrandBlue
     LogLevel.SUCCESS -> StatusGreen
-    LogLevel.WAIT -> StatusIndigo
+    LogLevel.WAIT -> AccentViolet
     LogLevel.WARN -> StatusAmber
-    LogLevel.ERROR -> TikTokRose
+    LogLevel.ERROR -> AccentRose
   }
 
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(8.dp))
-      .background(SurfaceElevated)
-      .padding(horizontal = 9.dp, vertical = 7.dp),
+      .clip(RoundedCornerShape(10.dp))
+      .background(InputSurface)
+      .padding(horizontal = 10.dp, vertical = 8.dp),
     verticalAlignment = Alignment.Top
   ) {
     Box(
@@ -1257,14 +1550,14 @@ private fun LogRow(entry: LogEntry) {
     Spacer(Modifier.width(8.dp))
     Text(
       text = entry.timestamp,
-      color = TextMuted,
+      color = InkMuted,
       fontFamily = FontFamily.Monospace,
       fontSize = 10.5.sp
     )
     Spacer(Modifier.width(8.dp))
     Text(
       text = entry.message,
-      color = TextPrimary,
+      color = InkPrimary,
       fontSize = 11.5.sp,
       modifier = Modifier.weight(1f)
     )

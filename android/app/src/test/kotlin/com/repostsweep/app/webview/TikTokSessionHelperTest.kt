@@ -29,8 +29,9 @@ class TikTokSessionHelperTest {
   }
 
   @Test
-  fun desktopUserAgent_doesNotIncludeAndroidWvToken() {
+  fun desktopUserAgent_andHeaders_forceDesktopQrMode() {
     assertFalse(TikTokSessionHelper.DESKTOP_CHROME_UA.contains("; wv"))
     assertTrue(TikTokSessionHelper.DESKTOP_CHROME_UA.contains("Chrome/"))
+    assertTrue(TikTokSessionHelper.DESKTOP_HEADERS["Sec-CH-UA-Mobile"] == "?0")
   }
 }

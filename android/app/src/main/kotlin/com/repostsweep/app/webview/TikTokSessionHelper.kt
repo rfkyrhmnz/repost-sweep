@@ -6,16 +6,27 @@ import android.webkit.WebView
 
 /**
  * Pure & Android helpers for managing TikTok WebView session cookies,
- * clean Desktop User-Agent (enables TikTok QR Login + OAuth), and full logout cleanup.
+ * Desktop Chrome UA + Client Hints (forces TikTok's official QR Code view),
+ * and full logout cleanup.
  */
 object TikTokSessionHelper {
 
   /**
    * Standard Desktop Chrome UA (without Android '; wv' token) so TikTok renders
-   * the official QR Code Login screen (/login/qrcode) and supports Google/Email login cleanly.
+   * the official Desktop QR Code Login screen and supports OAuth login cleanly.
    */
   const val DESKTOP_CHROME_UA: String =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+  /**
+   * Explicit Desktop Client Hints headers so TikTok does not downgrade
+   * /login/qrcode to mobile phone/email login on narrow phone screens.
+   */
+  val DESKTOP_HEADERS: Map<String, String> = mapOf(
+    "Sec-CH-UA" to "\"Google Chrome\";v=\"131\", \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",
+    "Sec-CH-UA-Mobile" to "?0",
+    "Sec-CH-UA-Platform" to "\"Windows\""
+  )
 
   private val AUTH_COOKIE_KEYS = setOf(
     "sessionid",
@@ -40,7 +51,7 @@ object TikTokSessionHelper {
   }
 
   /**
-   * Checks if a given URL belongs to TikTok or an allowed OAuth login provider.
+   * Checks if a given URL belongs to TikTok.
    */
   fun isTikTokDomain(url: String?): Boolean {
     if (url.isNullOrBlank()) return false

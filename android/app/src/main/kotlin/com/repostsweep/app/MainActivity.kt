@@ -23,7 +23,10 @@ class MainActivity : ComponentActivity() {
 
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+      navigationBarStyle = SystemBarStyle.light(
+        android.graphics.Color.WHITE,
+        android.graphics.Color.WHITE
+      )
     )
 
     setContent {

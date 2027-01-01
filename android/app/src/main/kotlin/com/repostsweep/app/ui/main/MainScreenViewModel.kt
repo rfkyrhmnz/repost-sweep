@@ -70,6 +70,8 @@ class MainScreenViewModel : ViewModel() {
     webController?.closeWebViewOverlay()
   }
 
+  fun verifyLoginManually(): Boolean = webController?.verifyLoginManually() ?: false
+
   fun logout() {
     demoJob?.cancel()
     demoPaused = false

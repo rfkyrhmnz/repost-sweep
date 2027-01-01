@@ -43,27 +43,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.repostsweep.app.model.EngineMode
 import com.repostsweep.app.model.SweepStats
-import com.repostsweep.app.ui.theme.ElectricViolet
+import com.repostsweep.app.ui.theme.AccentRose
+import com.repostsweep.app.ui.theme.AccentSky
+import com.repostsweep.app.ui.theme.AccentViolet
+import com.repostsweep.app.ui.theme.BrandBlue
+import com.repostsweep.app.ui.theme.BrandBlueLight
+import com.repostsweep.app.ui.theme.DividerLight
+import com.repostsweep.app.ui.theme.InkMuted
+import com.repostsweep.app.ui.theme.InkPrimary
+import com.repostsweep.app.ui.theme.InkSecondary
 import com.repostsweep.app.ui.theme.StatusAmber
 import com.repostsweep.app.ui.theme.StatusGreen
-import com.repostsweep.app.ui.theme.TextMuted
-import com.repostsweep.app.ui.theme.TextPrimary
-import com.repostsweep.app.ui.theme.TextSecondary
-import com.repostsweep.app.ui.theme.TikTokCyan
-import com.repostsweep.app.ui.theme.TikTokRose
 import java.text.NumberFormat
 import java.util.Locale
 
-private val idNumberFormatter: NumberFormat = NumberFormat.getIntegerInstance(Locale("id", "ID"))
+private val idNumberFormatter: NumberFormat =
+  NumberFormat.getIntegerInstance(Locale.Builder().setLanguage("id").setRegion("ID").build())
 
 fun formatNumberId(value: Int): String = idNumberFormatter.format(value)
 
 /**
- * Centerpiece animated radial ring showing:
- * - Pulsing scanner radar while scanning (0 -> N)
- * - Total repost badge after scan
- * - Live countdown ring from total (e.g., 1.000) -> 0 during Delete All
- * - Emerald celebration state at 0 remaining
+ * Bright, crisp animated circular progress & live countdown ring (1.000 -> 0)
+ * tailored for the Royal-Blue Light Studio theme.
  */
 @Composable
 fun RepostCountdownRing(
@@ -78,16 +79,12 @@ fun RepostCountdownRing(
   val targetProgress = when (mode) {
     EngineMode.COMPLETED -> 1f
     EngineMode.DELETING, EngineMode.PAUSED, EngineMode.CAPTCHA_PAUSED -> {
-      if (stats.totalScanned > 0) {
-        (processed.toFloat() / stats.totalScanned.toFloat()).coerceIn(0f, 1f)
-      } else 0f
+      if (stats.totalScanned > 0) (processed.toFloat() / stats.totalScanned.toFloat()).coerceIn(0f, 1f) else 0f
     }
     EngineMode.IDLE -> {
-      if (stats.totalScanned > 0 && processed > 0) {
-        (processed.toFloat() / stats.totalScanned.toFloat()).coerceIn(0f, 1f)
-      } else 0f
+      if (stats.totalScanned > 0 && processed > 0) (processed.toFloat() / stats.totalScanned.toFloat()).coerceIn(0f, 1f) else 0f
     }
-    EngineMode.SCANNING -> 0.25f
+    EngineMode.SCANNING -> 0.28f
   }
 
   val animatedProgress by animateFloatAsState(
@@ -101,50 +98,50 @@ fun RepostCountdownRing(
     initialValue = -90f,
     targetValue = 270f,
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1500, easing = LinearEasing),
+      animation = tween(durationMillis = 1400, easing = LinearEasing),
       repeatMode = RepeatMode.Restart
     ),
     label = "scanSpin"
   )
-  val glowAlpha by infinite.animateFloat(
-    initialValue = 0.14f,
-    targetValue = 0.32f,
+  val haloAlpha by infinite.animateFloat(
+    initialValue = 0.08f,
+    targetValue = 0.20f,
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+      animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
       repeatMode = RepeatMode.Reverse
     ),
-    label = "glowPulse"
+    label = "haloPulse"
   )
 
   Box(
-    modifier = modifier.size(230.dp),
+    modifier = modifier.size(214.dp),
     contentAlignment = Alignment.Center
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-      val strokePx = 13.dp.toPx()
+      val strokePx = 14.dp.toPx()
       val pad = strokePx / 2f + 10.dp.toPx()
       val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
       val topLeft = Offset(pad, pad)
 
-      // Subtle outer glow when active
+      // Soft pastel radial halo when active
       if (mode == EngineMode.SCANNING || mode == EngineMode.DELETING || mode == EngineMode.COMPLETED) {
-        val glowColor = when (mode) {
-          EngineMode.SCANNING -> TikTokCyan
+        val haloColor = when (mode) {
+          EngineMode.SCANNING -> BrandBlue
           EngineMode.COMPLETED -> StatusGreen
-          else -> TikTokRose
+          else -> AccentRose
         }
         drawCircle(
           brush = Brush.radialGradient(
-            colors = listOf(glowColor.copy(alpha = glowAlpha), Color.Transparent),
+            colors = listOf(haloColor.copy(alpha = haloAlpha), Color.Transparent),
             center = center,
             radius = size.minDimension * 0.52f
           )
         )
       }
 
-      // Base circular track
+      // Soft ice-gray circular track
       drawArc(
-        color = Color(0x18FFFFFF),
+        color = DividerLight,
         startAngle = 0f,
         sweepAngle = 360f,
         useCenter = false,
@@ -153,13 +150,12 @@ fun RepostCountdownRing(
         style = Stroke(width = strokePx, cap = StrokeCap.Round)
       )
 
-      // Active arc
       when (mode) {
         EngineMode.SCANNING -> {
           drawArc(
-            brush = Brush.sweepGradient(listOf(TikTokCyan, ElectricViolet, TikTokCyan)),
+            brush = Brush.sweepGradient(listOf(BrandBlue, AccentSky, BrandBlueLight, BrandBlue)),
             startAngle = scanSweepStart,
-            sweepAngle = 115f,
+            sweepAngle = 120f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
@@ -169,7 +165,7 @@ fun RepostCountdownRing(
 
         EngineMode.COMPLETED -> {
           drawArc(
-            brush = Brush.sweepGradient(listOf(StatusGreen, TikTokCyan, StatusGreen)),
+            brush = Brush.sweepGradient(listOf(StatusGreen, AccentSky, StatusGreen)),
             startAngle = -90f,
             sweepAngle = 360f,
             useCenter = false,
@@ -183,7 +179,7 @@ fun RepostCountdownRing(
           drawArc(
             color = StatusAmber,
             startAngle = -90f,
-            sweepAngle = (animatedProgress * 360f).coerceAtLeast(8f),
+            sweepAngle = (animatedProgress * 360f).coerceAtLeast(10f),
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
@@ -199,9 +195,9 @@ fun RepostCountdownRing(
           }
           if (sweep > 0f) {
             val brush = if (mode == EngineMode.DELETING) {
-              Brush.sweepGradient(listOf(TikTokCyan, ElectricViolet, TikTokRose, TikTokCyan))
+              Brush.sweepGradient(listOf(BrandBlue, AccentViolet, AccentRose, BrandBlue))
             } else {
-              Brush.sweepGradient(listOf(TikTokCyan.copy(alpha = 0.7f), TikTokRose.copy(alpha = 0.7f), TikTokCyan.copy(alpha = 0.7f)))
+              Brush.sweepGradient(listOf(BrandBlue, AccentSky, BrandBlueLight, BrandBlue))
             }
             drawArc(
               brush = brush,
@@ -217,7 +213,6 @@ fun RepostCountdownRing(
       }
     }
 
-    // Center content
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center
@@ -230,17 +225,17 @@ fun RepostCountdownRing(
             tint = StatusGreen,
             modifier = Modifier.size(34.dp)
           )
-          Spacer(Modifier.height(4.dp))
+          Spacer(Modifier.height(2.dp))
           Text(
             text = "0",
             color = StatusGreen,
-            fontSize = 46.sp,
+            fontSize = 44.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace
           )
           Text(
             text = "SEMUA BERSIH!",
-            color = TextPrimary,
+            color = InkPrimary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
@@ -250,22 +245,22 @@ fun RepostCountdownRing(
         mode == EngineMode.SCANNING -> {
           Text(
             text = "MEMINDAI",
-            color = TikTokCyan,
+            color = BrandBlue,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.4.sp
           )
-          Spacer(Modifier.height(4.dp))
+          Spacer(Modifier.height(2.dp))
           Text(
             text = formatNumberId(stats.totalScanned),
-            color = TextPrimary,
-            fontSize = 44.sp,
+            color = InkPrimary,
+            fontSize = 42.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace
           )
           Text(
             text = "repost terdeteksi",
-            color = TextSecondary,
+            color = InkSecondary,
             fontSize = 12.sp
           )
         }
@@ -277,13 +272,12 @@ fun RepostCountdownRing(
               EngineMode.CAPTCHA_PAUSED -> "VERIFIKASI"
               else -> if (isDryRun) "SIMULASI" else "MENGHAPUS"
             },
-            color = if (mode == EngineMode.DELETING) TikTokRose else StatusAmber,
+            color = if (mode == EngineMode.DELETING) AccentRose else StatusAmber,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.3.sp
           )
           Spacer(Modifier.height(2.dp))
-          // Animated rolling countdown number (e.g. 1.000 -> 999 -> ... -> 0)
           AnimatedContent(
             targetState = stats.remaining,
             transitionSpec = {
@@ -294,47 +288,48 @@ fun RepostCountdownRing(
           ) { remaining ->
             Text(
               text = formatNumberId(remaining),
-              color = TextPrimary,
-              fontSize = 46.sp,
+              color = InkPrimary,
+              fontSize = 44.sp,
               fontWeight = FontWeight.ExtraBold,
               fontFamily = FontFamily.Monospace
             )
           }
           Text(
             text = "REPOST TERSISA",
-            color = TextSecondary,
+            color = InkSecondary,
             fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
           )
-          Spacer(Modifier.height(4.dp))
+          Spacer(Modifier.height(3.dp))
           Text(
-            text = "${formatNumberId(doneCount)} / ${formatNumberId(stats.totalScanned)} terhapus",
-            color = TikTokCyan,
+            text = "${formatNumberId(doneCount)} / ${formatNumberId(stats.totalScanned)} selesai",
+            color = BrandBlue,
             fontSize = 11.5.sp,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold
           )
         }
 
         hasCompletedScan -> {
           Text(
             text = "TOTAL REPOST",
-            color = TikTokCyan,
+            color = BrandBlue,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.3.sp
           )
-          Spacer(Modifier.height(4.dp))
+          Spacer(Modifier.height(2.dp))
           Text(
             text = formatNumberId(stats.remaining),
-            color = TextPrimary,
-            fontSize = 46.sp,
+            color = InkPrimary,
+            fontSize = 44.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Monospace
           )
           Text(
-            text = if (stats.remaining == 0) "Tab Repost sudah kosong" else "siap dihapus",
-            color = TextSecondary,
+            text = if (stats.remaining == 0) "Tab Repost sudah kosong" else "siap dihapus semua",
+            color = InkSecondary,
             fontSize = 12.sp
           )
         }
@@ -343,20 +338,20 @@ fun RepostCountdownRing(
           Icon(
             imageVector = Icons.Rounded.Radar,
             contentDescription = "Siap Scan",
-            tint = TikTokCyan,
+            tint = BrandBlue,
             modifier = Modifier.size(44.dp)
           )
-          Spacer(Modifier.height(8.dp))
+          Spacer(Modifier.height(6.dp))
           Text(
             text = "SIAP SCAN",
-            color = TextPrimary,
+            color = InkPrimary,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.1.sp
           )
           Text(
-            text = "Hitung semua repost kamu",
-            color = TextMuted,
+            text = "Hitung total repost kamu",
+            color = InkMuted,
             fontSize = 11.5.sp
           )
         }

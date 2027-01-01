@@ -2,7 +2,6 @@ package com.repostsweep.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
@@ -38,31 +38,31 @@ import com.repostsweep.app.model.AuthState
 import com.repostsweep.app.model.EngineMode
 import com.repostsweep.app.model.LoginMethod
 import com.repostsweep.app.model.SweepUiState
-import com.repostsweep.app.ui.theme.BorderSubtle
-import com.repostsweep.app.ui.theme.ObsidianBg
+import com.repostsweep.app.ui.theme.BrandBlue
+import com.repostsweep.app.ui.theme.BrandBlueSoft
+import com.repostsweep.app.ui.theme.CardWhite
+import com.repostsweep.app.ui.theme.DividerLight
+import com.repostsweep.app.ui.theme.InkPrimary
+import com.repostsweep.app.ui.theme.InkSecondary
 import com.repostsweep.app.ui.theme.StatusAmber
 import com.repostsweep.app.ui.theme.StatusAmberSoft
-import com.repostsweep.app.ui.theme.SurfaceDark
-import com.repostsweep.app.ui.theme.TextPrimary
-import com.repostsweep.app.ui.theme.TextSecondary
-import com.repostsweep.app.ui.theme.TikTokCyan
-import com.repostsweep.app.ui.theme.TikTokCyanSoft
 
 /**
- * Header chrome rendered directly above the visible embedded TikTok WebView
- * (for QR Code Login, Phone/Email/Google Login, CAPTCHA verification, or Live Browser inspection).
+ * Clean light-mode header chrome rendered above the embedded TikTok WebView
+ * during QR Code Login, Phone/Email/Google Login, CAPTCHA verification, or Live Browser inspection.
  */
 @Composable
 fun WebViewChromeHeader(
   state: SweepUiState,
   onReload: () -> Unit,
   onClose: () -> Unit,
+  onVerifyLoginNow: () -> Unit,
   onResumeAfterCaptcha: () -> Unit
 ) {
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .background(SurfaceDark)
+      .background(CardWhite)
       .statusBarsPadding()
   ) {
     Row(
@@ -75,13 +75,13 @@ fun WebViewChromeHeader(
         Icon(
           imageVector = Icons.Rounded.Close,
           contentDescription = "Tutup",
-          tint = TextPrimary
+          tint = InkPrimary
         )
       }
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = state.webViewTitle,
-          color = TextPrimary,
+          color = InkPrimary,
           fontWeight = FontWeight.Bold,
           fontSize = 14.5.sp,
           maxLines = 1,
@@ -89,21 +89,35 @@ fun WebViewChromeHeader(
         )
         Text(
           text = if (state.authState == AuthState.LOGGING_IN) {
-            "Menunggu login otomatis terdeteksi..."
+            "Otomatis masuk ke Dashboard setelah login selesai"
           } else {
             state.webViewUrl.ifEmpty { "https://www.tiktok.com" }
           },
-          color = TextSecondary,
+          color = InkSecondary,
           fontSize = 11.sp,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
       }
+
+      if (state.authState == AuthState.LOGGING_IN) {
+        Button(
+          onClick = onVerifyLoginNow,
+          shape = RoundedCornerShape(10.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue, contentColor = Color.White),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+          Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
+          Spacer(Modifier.width(4.dp))
+          Text("Lanjut", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+        }
+      }
+
       IconButton(onClick = onReload) {
         Icon(
           imageVector = Icons.Rounded.Refresh,
           contentDescription = "Muat ulang",
-          tint = TikTokCyan
+          tint = BrandBlue
         )
       }
     }
@@ -113,37 +127,37 @@ fun WebViewChromeHeader(
         modifier = Modifier
           .fillMaxWidth()
           .height(2.5.dp),
-        color = TikTokCyan,
-        trackColor = Color.Transparent
+        color = BrandBlue,
+        trackColor = BrandBlueSoft
       )
     }
 
-    // Helpful contextual guide for QR Code Login
+    // Contextual QR login guide
     if (state.authState == AuthState.LOGGING_IN && state.activeLoginMethod == LoginMethod.QR_CODE) {
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .background(TikTokCyanSoft)
+          .background(BrandBlueSoft)
           .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         Icon(
           imageVector = Icons.Rounded.QrCodeScanner,
           contentDescription = null,
-          tint = TikTokCyan,
+          tint = BrandBlue,
           modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
         Text(
-          text = "Buka TikTok di HP lain → Profil → Menu (☰) → Kode QR saya → ikon Scan, lalu arahkan ke QR di bawah. (Bisa pinch-zoom)",
-          color = TextPrimary,
+          text = "Scan QR dari TikTok (Profil → ☰ → Kode QR saya → ikon Scan). Jika TikTok meminta verifikasi 1x untuk perangkat baru, selesaikan dulu lalu otomatis masuk ke Scan Repost.",
+          color = InkPrimary,
           fontSize = 11.5.sp,
           lineHeight = 16.sp
         )
       }
     }
 
-    // Contextual alert when paused for CAPTCHA verification
+    // Contextual CAPTCHA verification banner
     if (state.mode == EngineMode.CAPTCHA_PAUSED) {
       Row(
         modifier = Modifier
@@ -165,8 +179,8 @@ fun WebViewChromeHeader(
           )
           Spacer(Modifier.width(8.dp))
           Text(
-            text = "Selesaikan puzzle verifikasi di bawah, lalu klik Lanjut.",
-            color = Color(0xFFFDE68A),
+            text = "Selesaikan puzzle verifikasi TikTok di bawah, lalu tekan Lanjutkan.",
+            color = InkPrimary,
             fontSize = 11.5.sp
           )
         }
@@ -174,7 +188,7 @@ fun WebViewChromeHeader(
         Button(
           onClick = onResumeAfterCaptcha,
           shape = RoundedCornerShape(8.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = StatusAmber, contentColor = ObsidianBg),
+          colors = ButtonDefaults.buttonColors(containerColor = StatusAmber, contentColor = Color.White),
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
         ) {
           Text("Lanjutkan", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
@@ -182,6 +196,6 @@ fun WebViewChromeHeader(
       }
     }
 
-    HorizontalDivider(color = BorderSubtle)
+    HorizontalDivider(color = DividerLight)
   }
 }

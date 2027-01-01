@@ -7,6 +7,46 @@ package com.repostsweep.app.webview
 object TikTokScripts {
 
   /**
+   * Forces a wide desktop viewport so TikTok keeps the scannable QR code view visible
+   * instead of redirecting narrow screens to phone/email login, and clicks "Use QR code"
+   * if TikTok lands on the multi-option login picker.
+   */
+  val FORCE_DESKTOP_QR_JS: String = """
+    (function() {
+      try {
+        var meta = document.querySelector('meta[name="viewport"]');
+        if (!meta) {
+          meta = document.createElement('meta');
+          meta.name = 'viewport';
+          document.head && document.head.appendChild(meta);
+        }
+        if (meta) {
+          meta.setAttribute('content', 'width=1120, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.5, user-scalable=yes');
+        }
+        // If TikTok showed the general login chooser, auto-select the QR Code option
+        var norm = function(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+        var path = (window.location.pathname || '').toLowerCase();
+        if (path.indexOf('/login') === 0 && path.indexOf('qrcode') === -1) {
+          var qrKeywords = ['use qr code', 'gunakan kode qr', 'pakai kode qr', 'qr code', 'kode qr'];
+          var nodes = document.querySelectorAll('a, button, div[role="link"], div[role="button"], p, span');
+          for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            var t = norm(el.textContent);
+            if (t.length > 0 && t.length < 32 && qrKeywords.some(function(k) { return t === k || t.indexOf(k) !== -1; })) {
+              var clickable = el.closest('a, button, [role="link"], [role="button"]') || el;
+              if (clickable && !window.__RS_QR_AUTO_CLICKED__) {
+                window.__RS_QR_AUTO_CLICKED__ = true;
+                clickable.click();
+              }
+              break;
+            }
+          }
+        }
+      } catch (e) {}
+    })();
+  """.trimIndent()
+
+  /**
    * Installs the passive `/api/repost/item_list` interceptor & core automation controller
    * (`window.__RS_ENGINE__`) safely once per page load.
    */

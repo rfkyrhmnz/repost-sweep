@@ -27,9 +27,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Owns the persistent TikTok WebView instance, configures cookies & Desktop Chrome UA
- * (so QR Login + Google/Email login work smoothly), injects TikTokScripts, and bridges
- * scan/delete telemetry back into SweepSessionStore.
+ * Owns the persistent TikTok WebView instance, configures Desktop Chrome UA + Client Hints
+ * (so QR Login renders cleanly without redirecting to email/password), injects TikTokScripts,
+ * and bridges live scan & countdown telemetry back into SweepSessionStore.
  */
 class TikTokWebViewController(context: Context) {
 
@@ -45,7 +45,6 @@ class TikTokWebViewController(context: Context) {
       settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
-        databaseEnabled = true
         userAgentString = TikTokSessionHelper.DESKTOP_CHROME_UA
         useWideViewPort = true
         loadWithOverviewMode = true
@@ -69,8 +68,21 @@ class TikTokWebViewController(context: Context) {
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
           val url = request?.url?.toString() ?: return false
-          // Keep standard https navigation inside the embedded WebView; block intent:// deep links to external app
-          return !(url.startsWith("https://") || url.startsWith("http://"))
+          // Block intent:// deep links so TikTok doesn't kick us out of the embedded login flow
+          if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+            return true
+          }
+          // If user chose QR login and TikTok tries to redirect away to mobile /m.tiktok.com, rewrite to desktop www
+          if (url.startsWith("https://m.tiktok.com") &&
+            SweepSessionStore.state.value.activeLoginMethod == LoginMethod.QR_CODE
+          ) {
+            view?.loadUrl(
+              url.replace("https://m.tiktok.com", "https://www.tiktok.com"),
+              TikTokSessionHelper.DESKTOP_HEADERS
+            )
+            return true
+          }
+          return false
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -83,6 +95,11 @@ class TikTokWebViewController(context: Context) {
           super.onPageFinished(view, url)
           SweepSessionStore.setWebViewProgress(url, loading = false)
           if (TikTokSessionHelper.isTikTokDomain(url)) {
+            if (SweepSessionStore.state.value.authState == AuthState.LOGGING_IN &&
+              SweepSessionStore.state.value.activeLoginMethod == LoginMethod.QR_CODE
+            ) {
+              webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_QR_JS, null)
+            }
             injectBootstrapScript()
             checkCookiesForAutoLogin(url)
             if (pendingScanAfterNav && !TikTokSessionHelper.isLoginUrl(url)) {
@@ -98,9 +115,35 @@ class TikTokWebViewController(context: Context) {
   fun openLogin(method: LoginMethod) {
     SweepSessionStore.startLogin(method)
     mainHandler.post {
-      webView.loadUrl(method.url)
+      if (method == LoginMethod.QR_CODE) {
+        webView.setInitialScale(40)
+      } else {
+        webView.setInitialScale(0)
+      }
+      webView.loadUrl(method.url, TikTokSessionHelper.DESKTOP_HEADERS)
       startLoginCookiePolling()
     }
+  }
+
+  /**
+   * Manual "Sudah Login? Lanjut" verification trigger in case TikTok SPA finished
+   * login without triggering a full page reload.
+   */
+  fun verifyLoginManually(): Boolean {
+    val hasCookie = TikTokSessionHelper.hasStoredTikTokSession()
+    if (hasCookie) {
+      stopLoginCookiePolling()
+      SweepSessionStore.onAuthenticated(
+        username = SweepSessionStore.state.value.account?.username ?: "akun_tiktok"
+      )
+      mainHandler.post {
+        webView.setInitialScale(0)
+        injectBootstrapScript()
+      }
+      return true
+    }
+    mainHandler.post { injectBootstrapScript() }
+    return false
   }
 
   fun openLiveTikTokHome() {
@@ -112,9 +155,10 @@ class TikTokWebViewController(context: Context) {
     }
     SweepSessionStore.setWebViewVisible(true, "Browser TikTok")
     mainHandler.post {
+      webView.setInitialScale(0)
       val current = webView.url ?: ""
       if (!TikTokSessionHelper.isTikTokDomain(current) || TikTokSessionHelper.isLoginUrl(current)) {
-        webView.loadUrl(target)
+        webView.loadUrl(target, TikTokSessionHelper.DESKTOP_HEADERS)
       }
     }
   }
@@ -130,8 +174,9 @@ class TikTokWebViewController(context: Context) {
 
   fun startScan() {
     SweepSessionStore.prepareNewScan()
-    SweepSessionStore.addLog(LogLevel.SCAN, "Memulai pemindaian tab Repost di sesi TikTok kamu...")
+    SweepSessionStore.addLog(LogLevel.SCAN, "Memulai pemindaian tab Repost di akun TikTok kamu...")
     mainHandler.post {
+      webView.setInitialScale(0)
       val currentUrl = webView.url ?: ""
       val handle = SweepSessionStore.state.value.account?.username
       if (!TikTokSessionHelper.isTikTokDomain(currentUrl) || TikTokSessionHelper.isLoginUrl(currentUrl)) {
@@ -141,7 +186,7 @@ class TikTokWebViewController(context: Context) {
         } else {
           "https://www.tiktok.com/"
         }
-        webView.loadUrl(target)
+        webView.loadUrl(target, TikTokSessionHelper.DESKTOP_HEADERS)
       } else {
         injectBootstrapScript()
         mainHandler.postDelayed({ executeStartScanJs() }, 300L)
@@ -247,11 +292,22 @@ class TikTokWebViewController(context: Context) {
     val curAuth = SweepSessionStore.state.value.authState
     if (curAuth != AuthState.LOGGING_IN) return
 
+    // TikTok ONLY sets sessionid / sid_tt / uid_tt cookies AFTER login & any 2FA succeeds!
     val hasCookie = TikTokSessionHelper.hasStoredTikTokSession()
-    if (hasCookie && !TikTokSessionHelper.isLoginUrl(url)) {
+    if (hasCookie) {
       stopLoginCookiePolling()
-      SweepSessionStore.onAuthenticated(username = SweepSessionStore.state.value.account?.username ?: "akun_tiktok")
-      mainHandler.postDelayed({ injectBootstrapScript() }, 700L)
+      SweepSessionStore.onAuthenticated(
+        username = SweepSessionStore.state.value.account?.username ?: "akun_tiktok"
+      )
+      mainHandler.post {
+        webView.setInitialScale(0)
+        // Navigate to tiktok.com home to capture exact @username from hydration JSON
+        if (TikTokSessionHelper.isLoginUrl(url)) {
+          webView.loadUrl("https://www.tiktok.com/", TikTokSessionHelper.DESKTOP_HEADERS)
+        } else {
+          injectBootstrapScript()
+        }
+      }
     }
   }
 
@@ -263,25 +319,22 @@ class TikTokWebViewController(context: Context) {
           stopLoginCookiePolling()
           return
         }
-        val hasCookie = TikTokSessionHelper.hasStoredTikTokSession()
         val url = webView.url
-        if (hasCookie && !TikTokSessionHelper.isLoginUrl(url)) {
-          stopLoginCookiePolling()
-          SweepSessionStore.onAuthenticated(
-            username = SweepSessionStore.state.value.account?.username ?: "akun_tiktok"
-          )
-          injectBootstrapScript()
+        if (TikTokSessionHelper.hasStoredTikTokSession()) {
+          checkCookiesForAutoLogin(url)
           return
         }
-        // Also ask page JS if hydration user appeared (QR login SPA transition)
         if (TikTokSessionHelper.isTikTokDomain(url)) {
+          if (SweepSessionStore.state.value.activeLoginMethod == LoginMethod.QR_CODE) {
+            webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_QR_JS, null)
+          }
           injectBootstrapScript()
         }
-        mainHandler.postDelayed(this, 1600L)
+        mainHandler.postDelayed(this, 1000L)
       }
     }
     loginPollRunnable = runnable
-    mainHandler.postDelayed(runnable, 1600L)
+    mainHandler.postDelayed(runnable, 1000L)
   }
 
   private fun stopLoginCookiePolling() {
@@ -378,7 +431,6 @@ class TikTokWebViewController(context: Context) {
         safetyAlert = SafetyAlert(alertType, message)
       )
       SweepSessionStore.addLog(LogLevel.WARN, message)
-      // Automatically surface WebView when CAPTCHA appears so user can solve it manually!
       if (alertType == SafetyAlertType.CAPTCHA) {
         SweepSessionStore.setWebViewVisible(true, "Verifikasi Keamanan TikTok")
       }

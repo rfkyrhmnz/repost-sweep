@@ -27,7 +27,8 @@ import com.repostsweep.app.model.AuthState
 import com.repostsweep.app.ui.screens.DashboardScreen
 import com.repostsweep.app.ui.screens.LoginScreen
 import com.repostsweep.app.ui.screens.WebViewChromeHeader
-import com.repostsweep.app.ui.theme.ObsidianBg
+import com.repostsweep.app.ui.theme.CardWhite
+import com.repostsweep.app.ui.theme.PageCanvas
 
 @Composable
 fun MainScreen(
@@ -80,9 +81,8 @@ fun MainScreen(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(ObsidianBg)
+      .background(PageCanvas)
   ) {
-    // 1. Primary Screen Layer: Login Screen vs Authenticated Dashboard
     val isAuthenticated = state.authState == AuthState.LOGGED_IN || state.authState == AuthState.DEMO_MODE
     if (!isAuthenticated) {
       LoginScreen(
@@ -128,14 +128,11 @@ fun MainScreen(
       )
     }
 
-    // 2. Persistent TikTok WebView Host:
-    //    - Stays alive at 1dp invisible when executing Scan/Delete in background
-    //    - Expands full-screen with sleek chrome during QR/Email/Google Login, CAPTCHA, or Browser view
     val webOverlayModifier = if (state.webViewVisible) {
       Modifier
         .fillMaxSize()
         .zIndex(10f)
-        .background(ObsidianBg)
+        .background(CardWhite)
     } else {
       Modifier
         .size(1.dp)
@@ -149,6 +146,11 @@ fun MainScreen(
           state = state,
           onReload = { viewModel.reloadBrowser() },
           onClose = { viewModel.closeWebViewSheet() },
+          onVerifyLoginNow = {
+            if (!viewModel.verifyLoginManually()) {
+              Toast.makeText(context, "Sesi login TikTok belum selesai — selesaikan login dulu ya.", Toast.LENGTH_SHORT).show()
+            }
+          },
           onResumeAfterCaptcha = { viewModel.pauseOrResume() }
         )
       }
