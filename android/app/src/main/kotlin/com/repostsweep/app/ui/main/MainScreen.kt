@@ -1,5 +1,8 @@
 package com.repostsweep.app.ui.main
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -10,27 +13,59 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repostsweep.app.data.SweepLogic
 import com.repostsweep.app.ui.screens.UnreelAppScreen
 import com.repostsweep.app.ui.screens.WebViewChromeHeader
 import com.repostsweep.app.ui.theme.AuroraMidnight
+import com.repostsweep.app.util.CompletionNotifier
 
 @Composable
 fun MainScreen(
   viewModel: MainScreenViewModel
 ) {
   val context = LocalContext.current
+  val haptic = LocalHapticFeedback.current
   val webController = remember(context) { viewModel.attachController(context) }
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+  val notifPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { }
+
+  LaunchedEffect(Unit) {
+    CompletionNotifier.ensureChannel(context)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val granted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) == PackageManager.PERMISSION_GRANTED
+      if (!granted) {
+        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }
+  }
+
+  LaunchedEffect(state.showCleanAlert) {
+    if (state.showCleanAlert) {
+      haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+      val cleaned = (state.stats.deleted + state.stats.dryRunCount).coerceAtLeast(state.stats.totalScanned)
+      CompletionNotifier.notifyAllClean(context, cleaned, state.account?.username)
+      Toast.makeText(context, "✓ Semua repost sudah bersih! (0 tersisa)", Toast.LENGTH_LONG).show()
+    }
+  }
 
   var pendingExportDeletedOnly by remember { mutableStateOf(false) }
 
@@ -131,6 +166,7 @@ fun MainScreen(
         onStopJob = { viewModel.stopActiveJob() },
         onOpenBrowser = { viewModel.openLiveBrowser() },
         onLogout = { viewModel.logout() },
+        onDismissCleanAlert = { viewModel.dismissCleanAlert() },
         onSelectPreset = { viewModel.applyPreset(it) },
         onMinDelayChange = { viewModel.updateMinDelay(it) },
         onMaxDelayChange = { viewModel.updateMaxDelay(it) },

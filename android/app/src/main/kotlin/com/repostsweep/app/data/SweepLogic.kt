@@ -29,9 +29,10 @@ object SweepLogic {
     maxSec: Float,
     rng: () -> Double = { Random.nextDouble() }
   ): Long {
-    val safeMin = max(0.5, if (minSec.isFinite()) minSec.toDouble() else 2.5)
-    val rawMax = if (maxSec.isFinite()) maxSec.toDouble() else 4.5
+    val safeMin = max(0.0, if (minSec.isFinite()) minSec.toDouble() else 0.0)
+    val rawMax = if (maxSec.isFinite()) maxSec.toDouble() else safeMin
     val safeMax = max(safeMin, rawMax)
+    if (safeMax <= 0.0) return 0L
 
     val u1 = rng().coerceIn(0.0, 1.0)
     val u2 = rng().coerceIn(0.0, 1.0)
@@ -55,10 +56,11 @@ object SweepLogic {
     val count = max(0, remainingCount)
     if (count == 0) return 0
 
-    val minSec = max(0.5f, settings.minDelaySec)
+    val minSec = max(0.0f, settings.minDelaySec)
     val maxSec = max(minSec, settings.maxDelaySec)
     val avgDelay = (minSec + maxSec) / 2.0
-    val perItemSec = avgDelay + 1.8
+    val tapOverhead = if (maxSec == 0.0f) 0.9 else 1.8
+    val perItemSec = avgDelay + tapOverhead
 
     val cooldownTotal = if (settings.cooldownEnabled && settings.cooldownEvery > 0) {
       floor(count.toDouble() / settings.cooldownEvery).toInt() * max(5, settings.cooldownSec)
@@ -161,7 +163,8 @@ object SweepLogic {
     val sb = StringBuilder()
     sb.append("{\n")
     sb.append("  \"app\": \"Unreel Android — TikTok Repost Manager\",\n")
-    sb.append("  \"version\": \"4.0.0\",\n")
+    sb.append("  \"author\": \"zrfkyyy\",\n")
+    sb.append("  \"version\": \"4.1.0\",\n")
     sb.append("  \"exportedAt\": ").append(jsonString(exportedAtIso)).append(",\n")
     sb.append("  \"account\": ").append(handleJson).append(",\n")
     sb.append("  \"filter\": ").append(jsonString(filterName)).append(",\n")

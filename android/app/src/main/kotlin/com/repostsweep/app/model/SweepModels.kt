@@ -50,9 +50,9 @@ enum class DelayPreset(
   val cooldownEvery: Int,
   val cooldownSec: Int
 ) {
-  EXTRA_SAFE("Ekstra Aman (4–7d)", 4.0f, 7.0f, 15, 18),
-  SAFE("Aman (2.5–4.5d)", 2.5f, 4.5f, 25, 12),
-  FAST("Cepat (1.5–3d)", 1.5f, 3.0f, 30, 10)
+  INSTANT("Tanpa Jeda (0d)", 0.0f, 0.0f, 0, 0),
+  FAST("Cepat (0.5–1.5d)", 0.5f, 1.5f, 40, 8),
+  SAFE("Aman (2–4d)", 2.0f, 4.0f, 25, 12)
 }
 
 enum class RepostStatus(val label: String, val exportKey: String) {
@@ -89,11 +89,11 @@ data class TikTokAccount(
 )
 
 data class SweepSettings(
-  val minDelaySec: Float = 2.5f,
-  val maxDelaySec: Float = 4.5f,
-  val cooldownEnabled: Boolean = true,
+  val minDelaySec: Float = 0.0f,
+  val maxDelaySec: Float = 0.0f,
+  val cooldownEnabled: Boolean = false,
   val cooldownEvery: Int = 25,
-  val cooldownSec: Int = 12,
+  val cooldownSec: Int = 10,
   val maxPerSession: Int = 0, // 0 = delete all
   val dryRun: Boolean = false
 )
@@ -142,6 +142,7 @@ data class SweepUiState(
   val webViewUrl: String = "",
   val webViewLoading: Boolean = false,
   val hasCompletedScan: Boolean = false,
+  val showCleanAlert: Boolean = false,
   val mode: EngineMode = EngineMode.IDLE,
   val safetyAlert: SafetyAlert? = null,
   val settings: SweepSettings = SweepSettings(),

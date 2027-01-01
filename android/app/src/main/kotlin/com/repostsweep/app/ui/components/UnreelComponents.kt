@@ -585,10 +585,11 @@ fun UnreelBentoCountdownCard(
       val delayLabel = when {
         activeDelayMs > 0L -> String.format(Locale.US, "%.1fd", activeDelayMs / 1000f)
         isPaused -> "Jeda"
+        settings.maxDelaySec <= 0f -> "Instan 0d"
         else -> "Aktif"
       }
       MiniBentoMetric(
-        label = if (cooldownActive) "Cooldown" else "Jeda Aman",
+        label = if (cooldownActive) "Cooldown" else if (settings.maxDelaySec <= 0f) "Kecepatan" else "Jeda Aman",
         value = delayLabel,
         accent = UnreelCyan,
         modifier = Modifier.weight(1f)
@@ -690,7 +691,7 @@ fun LiveScanStatusBanner(
         )
         Spacer(Modifier.height(2.dp))
         Text(
-          text = if (hasError) lastError!! else stepText,
+          text = if (hasError) (lastError ?: stepText) else stepText,
           color = InkPrimary,
           fontSize = 12.5.sp,
           lineHeight = 18.sp

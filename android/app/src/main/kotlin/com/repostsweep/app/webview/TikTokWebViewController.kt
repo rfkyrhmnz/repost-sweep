@@ -197,7 +197,7 @@ class TikTokWebViewController(context: Context) {
       val targetProfile = if (hasRealHandle) "https://www.tiktok.com/@$handle" else "https://www.tiktok.com/"
 
       val alreadyOnOwnProfile = hasRealHandle &&
-        currentUrl.lowercase().contains("/@${handle!!.lowercase()}")
+        currentUrl.lowercase().contains("/@${handle.lowercase()}")
 
       if (!alreadyOnOwnProfile) {
         pendingActionAfterNav = "scan"
@@ -256,7 +256,11 @@ class TikTokWebViewController(context: Context) {
     SweepSessionStore.setMode(EngineMode.DELETING, "Menyiapkan penghapusan repost...")
     SweepSessionStore.addLog(
       LogLevel.INFO,
-      if (settings.dryRun) "[Simulasi] Memulai hapus repost..." else "Memulai hapus repost (jeda ${settings.minDelaySec}–${settings.maxDelaySec}d)..."
+      when {
+        settings.dryRun -> "[Simulasi] Memulai hapus semua repost..."
+        settings.maxDelaySec <= 0f -> "Memulai hapus SEMUA repost tanpa jeda (Mode Instan)..."
+        else -> "Memulai hapus repost (jeda ${settings.minDelaySec}–${settings.maxDelaySec}d)..."
+      }
     )
 
     val cfgJson = JSONObject()
@@ -499,8 +503,8 @@ class TikTokWebViewController(context: Context) {
     }
 
     @JavascriptInterface
-    fun onDeleteComplete(stoppedByUser: Boolean) {
-      SweepSessionStore.finishDeletion(stoppedByUser)
+    fun onDeleteComplete(stoppedByUser: Boolean, reachedEnd: Boolean) {
+      SweepSessionStore.finishDeletion(stoppedByUser, reachedEnd)
       val st = SweepSessionStore.state.value.stats
       SweepSessionStore.addLog(
         if (stoppedByUser) LogLevel.WARN else LogLevel.SUCCESS,

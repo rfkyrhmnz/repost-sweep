@@ -32,7 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -146,6 +149,7 @@ fun UnreelAppScreen(
   onStopJob: () -> Unit,
   onOpenBrowser: () -> Unit,
   onLogout: () -> Unit,
+  onDismissCleanAlert: () -> Unit,
   onSelectPreset: (DelayPreset) -> Unit,
   onMinDelayChange: (Float) -> Unit,
   onMaxDelayChange: (Float) -> Unit,
@@ -158,7 +162,6 @@ fun UnreelAppScreen(
 ) {
   var selectedTab by remember { mutableStateOf(UnreelTab.HOME) }
   var showConnectSheet by remember { mutableStateOf(false) }
-  var showDeleteConfirm by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
 
   val isConnected = state.authState == AuthState.LOGGED_IN || state.authState == AuthState.DEMO_MODE
@@ -207,7 +210,7 @@ fun UnreelAppScreen(
               onConnectClick = { showConnectSheet = true },
               onEnterDemoMode = onEnterDemoMode,
               onStartScan = onStartScan,
-              onRequestDeleteAll = { showDeleteConfirm = true },
+              onRequestDeleteAll = onStartDeleteAll,
               onPauseResume = onPauseResume,
               onStopJob = onStopJob,
               onOpenBrowser = onOpenBrowser,
@@ -261,15 +264,12 @@ fun UnreelAppScreen(
     )
   }
 
-  if (showDeleteConfirm) {
-    ConfirmDeleteAllDialog(
-      count = state.stats.remaining.coerceAtLeast(state.items.size),
+  if (state.showCleanAlert) {
+    CleanCompleteDialog(
+      cleanedCount = (state.stats.deleted + state.stats.dryRunCount).coerceAtLeast(state.stats.totalScanned),
+      username = state.account?.username,
       dryRun = state.settings.dryRun,
-      onDismiss = { showDeleteConfirm = false },
-      onConfirm = {
-        showDeleteConfirm = false
-        onStartDeleteAll()
-      }
+      onDismiss = onDismissCleanAlert
     )
   }
 
@@ -699,9 +699,9 @@ private fun ConnectedReadyBento(
       modifier = Modifier.weight(1f)
     )
     BentoStatTile(
-      title = "Jeda Anti-Limit",
-      value = String.format(Locale.US, "%.1f–%.1fd", state.settings.minDelaySec, state.settings.maxDelaySec),
-      subtitle = if (state.settings.dryRun) "Mode Simulasi" else "Pacing Aman",
+      title = "Kecepatan Hapus",
+      value = if (state.settings.maxDelaySec <= 0f) "Tanpa Jeda" else String.format(Locale.US, "%.1f–%.1fd", state.settings.minDelaySec, state.settings.maxDelaySec),
+      subtitle = if (state.settings.dryRun) "Mode Simulasi" else if (state.settings.maxDelaySec <= 0f) "Instan (0 detik)" else "Jeda Kustom",
       accent = UnreelCyan,
       modifier = Modifier.weight(1f)
     )
@@ -1636,7 +1636,10 @@ private fun AccountSettingsTab(
       }
     }
 
-    // Anti-Limit Controls Card
+    // About Developer Card (zrfkyyy + GitHub Profile Link) — immediately visible!
+    AboutCreatorCard()
+
+    // Speed & Optional Delay Controls Card
     Column(
       modifier = Modifier
         .fillMaxWidth()
@@ -1651,9 +1654,9 @@ private fun AccountSettingsTab(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text("Keamanan Anti-Limit", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("Kecepatan Penghapusan", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-          text = String.format(Locale.US, "%.1f–%.1fd", state.settings.minDelaySec, state.settings.maxDelaySec),
+          text = if (state.settings.maxDelaySec <= 0f) "Tanpa Jeda (0d)" else String.format(Locale.US, "%.1f–%.1fd", state.settings.minDelaySec, state.settings.maxDelaySec),
           color = UnreelCyan,
           fontFamily = FontFamily.Monospace,
           fontWeight = FontWeight.Bold,
@@ -1688,7 +1691,7 @@ private fun AccountSettingsTab(
       Slider(
         value = state.settings.minDelaySec,
         onValueChange = { onMinDelayChange((it * 2f).roundToInt() / 2f) },
-        valueRange = 1.0f..10.0f,
+        valueRange = 0.0f..10.0f,
         colors = SliderDefaults.colors(thumbColor = UnreelCyan, activeTrackColor = UnreelCobalt)
       )
 
@@ -1764,12 +1767,79 @@ private fun AccountSettingsTab(
     }
 
     Text(
-      text = "Unreel v4.0.0 · 100% Lokal di Perangkat · Tanpa Server Pihak Ketiga",
+      text = "Unreel v4.1.0 · Crafted by zrfkyyy · 100% Lokal di Perangkat",
       color = InkMuted,
       fontSize = 11.sp,
       textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+      modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
     )
+  }
+}
+
+@Composable
+private fun AboutCreatorCard() {
+  val uriHandler = LocalUriHandler.current
+  val githubProfileUrl = "https://github.com/rfkyrhmnz"
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(22.dp))
+      .background(Brush.linearGradient(listOf(AuroraSurface, Color(0xFF131E36))))
+      .border(1.dp, AuroraBorder, RoundedCornerShape(22.dp))
+      .padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      UnreelLogoMark(size = 40.dp)
+      Spacer(Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text("Tentang Unreel", color = InkPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
+        Text("TikTok Repost Manager · v4.1.0", color = InkSecondary, fontSize = 12.sp)
+      }
+    }
+
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
+        .background(AuroraMidnight.copy(alpha = 0.7f))
+        .border(1.dp, AuroraBorder.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+        .padding(horizontal = 14.dp, vertical = 11.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text("Developer", color = InkSecondary, fontSize = 12.5.sp)
+      Text(
+        text = "zrfkyyy",
+        color = UnreelCyan,
+        fontWeight = FontWeight.ExtraBold,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 14.sp
+      )
+    }
+
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
+        .background(UnreelCobaltSoft)
+        .border(1.dp, UnreelCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+        .clickable { uriHandler.openUri(githubProfileUrl) }
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Code, contentDescription = null, tint = UnreelCyan, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+          Text("GitHub Profile", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+          Text("github.com/rfkyrhmnz", color = UnreelCyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        }
+      }
+      Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Buka GitHub", tint = UnreelCyan, modifier = Modifier.size(17.dp))
+    }
   }
 }
 

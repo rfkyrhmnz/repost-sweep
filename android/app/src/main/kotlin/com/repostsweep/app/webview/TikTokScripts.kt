@@ -105,12 +105,13 @@ object TikTokScripts {
         scannedMap: new Map(),
         processedKeys: new Set(),
         toggleClickedKeys: new Set(),
+        failedKeys: new Set(),
         settings: {
-          minDelaySec: 2.5,
-          maxDelaySec: 4.5,
-          cooldownEnabled: true,
+          minDelaySec: 0,
+          maxDelaySec: 0,
+          cooldownEnabled: false,
           cooldownEvery: 25,
-          cooldownSec: 12,
+          cooldownSec: 10,
           maxPerSession: 0,
           dryRun: false
         }
@@ -432,13 +433,14 @@ object TikTokScripts {
         return null;
       }
 
-      async function waitFor(fn, timeoutMs) {
+      async function waitFor(fn, timeoutMs, intervalMs) {
+        const poll = intervalMs || 75;
         const start = Date.now();
         while (Date.now() - start < timeoutMs) {
           if (state.stop) return null;
           const r = fn();
           if (r) return r;
-          await sleep(220);
+          await sleep(poll);
         }
         return null;
       }
@@ -513,12 +515,12 @@ object TikTokScripts {
           const el = document.querySelector(s);
           if (el && isVisible(el)) {
             humanClick(el);
-            const closed = await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href), 4000);
+            const closed = await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href) && !getCinemaRoot(), 2600, 65);
             if (closed) return true;
           }
         }
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        await sleep(600);
+        await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href), 900, 75);
         return !/\/(?:video|photo)\/\d+/i.test(location.href);
       }
 
@@ -680,9 +682,9 @@ object TikTokScripts {
 
             // Check if already at bottom with small list
             const atBottomAlready = (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 24);
-            window.scrollBy({ top: Math.max(650, Math.round(window.innerHeight * 0.9)), behavior: 'smooth' });
+            window.scrollBy({ top: Math.max(900, Math.round(window.innerHeight * 1.15)), behavior: 'auto' });
 
-            const waitMs = atBottomAlready && rounds >= 2 ? 750 : 1050;
+            const waitMs = atBottomAlready && rounds >= 2 ? 480 : 680;
             const ok = await sleepSmart(waitMs, false, false);
             if (!ok) break;
 
@@ -720,65 +722,71 @@ object TikTokScripts {
         if (bStart && bStart.onActiveRemoving) bStart.onActiveRemoving(key, card.author);
 
         if (state.settings.dryRun) {
-          await sleep(300);
+          await sleep(60);
           return { status: 'dry_run', note: 'Mode simulasi' };
         }
 
-        // 1. Click grid card to open Cinema Mode player
+        // 1. Click grid card to open Cinema Mode player immediately
         humanClick(card.anchor);
         const opened = await waitFor(
           () => contentKey(location.href) === key || getCinemaRow(key) !== null || document.querySelector('[data-e2e="repost-action-tag"], [data-e2e="browse-close"]'),
-          7000
+          5500,
+          65
         );
         if (!opened) {
           return { status: 'failed', note: 'Video player gagal terbuka' };
         }
-
-        // Let Cinema Mode settle & mount repost-action-tag
-        await sleep(950);
 
         const safetyOpen = detectSafety();
         if (safetyOpen) {
           return { status: 'safety', safety: safetyOpen };
         }
 
-        // Strategy A (Primary 2026 Live TikTok): Direct Cinema Mode `[data-e2e="repost-action-tag"]`!
+        // Strategy A (Primary 2026 Live TikTok): Direct Cinema Mode `[data-e2e="repost-action-tag"]` — instant 70ms poll!
         let cinemaCtrl = await waitFor(() => {
           const c = readCinemaRepostControl(key);
           return (c && c.action) ? c : null;
-        }, 1800);
+        }, 2800, 70);
 
         if (cinemaCtrl && cinemaCtrl.action && !state.toggleClickedKeys.has(key)) {
           state.toggleClickedKeys.add(key);
           humanClick(cinemaCtrl.action);
 
-          // Wait up to 3.5s for `[data-e2e="repost-tag"]` / `[data-e2e="repost-action-tag"]` to disappear (100% proof!)
+          // Fast poll every 70ms until `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` disappear (~170ms!)
           const disappeared = await waitFor(() => {
             const c = readCinemaRepostControl(key);
             return c && !c.tag && !c.action;
-          }, 3500);
+          }, 3000, 70);
 
           const postSafety = detectSafety();
           if (postSafety) {
             return { status: 'safety', safety: postSafety };
           }
           await closeCinemaPlayer();
-          await sleep(450);
+          await sleep(80);
           return disappeared
             ? { status: 'deleted', note: '' }
             : { status: 'deleted', note: 'Terkirim (Cinema toggle)' };
         }
 
+        // If cinema modal opened cleanly and BOTH repost tags are already absent, item is already unreposted!
+        const checkAlreadyGone = readCinemaRepostControl(key);
+        if (checkAlreadyGone && checkAlreadyGone.row && !checkAlreadyGone.tag && !checkAlreadyGone.action) {
+          await closeCinemaPlayer();
+          await sleep(70);
+          return { status: 'deleted', note: 'Sudah terhapus' };
+        }
+
         // Strategy B (Legacy Fallback): Direct button or Share menu -> "Remove repost"
         let legacyHit = findLegacyRemoveBtn(false);
         if (!legacyHit) {
-          const share = await waitFor(() => findShareBtn(), 2200);
+          const share = await waitFor(() => findShareBtn(), 1800, 75);
           if (share) {
             humanHover(share);
-            legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 900);
+            legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 700, 70);
             if (!legacyHit) {
               humanClick(share);
-              legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 1500);
+              legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 1400, 70);
             }
           }
         }
@@ -786,19 +794,48 @@ object TikTokScripts {
         if (legacyHit && legacyHit.el && !state.toggleClickedKeys.has(key)) {
           state.toggleClickedKeys.add(key);
           humanClick(legacyHit.el);
-          await sleep(750);
+          await sleep(320);
           const postSafety = detectSafety();
           if (postSafety) {
             return { status: 'safety', safety: postSafety };
           }
           await closeCinemaPlayer();
-          await sleep(450);
+          await sleep(80);
           return { status: 'deleted', note: '' };
         }
 
         await closeCinemaPlayer();
-        await sleep(450);
+        await sleep(90);
         return { status: 'failed', note: 'Tombol hapus repost tidak ditemukan pada video ini' };
+      }
+
+      async function findNextCardWithExhaustiveScroll() {
+        let cards = extractDomRepostCards();
+        registerItems(cards);
+        let nextCard = cards.find((c) => !state.processedKeys.has(c.id));
+        if (nextCard) return nextCard;
+
+        // Scroll aggressively up to 8 times so lazy-loaded TikTok grids NEVER stop early!
+        let lastScrollH = document.documentElement.scrollHeight;
+        let stagnant = 0;
+        for (let s = 0; s < 8 && !state.stop; s++) {
+          window.scrollBy({ top: Math.max(850, Math.round(window.innerHeight * 1.1)), behavior: 'auto' });
+          await sleep(650);
+          cards = extractDomRepostCards();
+          registerItems(cards);
+          nextCard = cards.find((c) => !state.processedKeys.has(c.id));
+          if (nextCard) return nextCard;
+
+          const newH = document.documentElement.scrollHeight;
+          if (newH > lastScrollH + 20) {
+            stagnant = 0;
+            lastScrollH = newH;
+          } else {
+            stagnant++;
+            if (stagnant >= 3) break;
+          }
+        }
+        return null;
       }
 
       async function startDelete(settingsJson) {
@@ -808,80 +845,120 @@ object TikTokScripts {
         state.mode = 'deleting';
         state.stop = false;
         state.paused = false;
+        state.processedKeys.clear();
+        state.failedKeys.clear();
 
         const maxLimit = state.settings.maxPerSession > 0 ? state.settings.maxPerSession : Infinity;
         let processed = 0;
+        let reachedEnd = false;
 
         try {
           await ensureRepostTabReady();
           if (/\/(?:video|photo)\/\d+/i.test(location.href)) {
             await closeCinemaPlayer();
           }
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          await sleep(180);
           registerItems(extractDomRepostCards());
 
-          while (!state.stop && processed < maxLimit) {
-            if (state.paused) {
-              await waitWhilePaused();
-              if (state.stop) break;
+          // Up to 2 passes: Pass 1 sweeps ALL videos; Pass 2 automatically retries any failed ones!
+          for (let pass = 1; pass <= 2 && !state.stop && processed < maxLimit; pass++) {
+            if (pass === 2) {
+              if (state.failedKeys.size === 0) {
+                reachedEnd = true;
+                break;
+              }
+              step('Membersihkan sisa ' + state.failedKeys.size + ' video yang terlewat...');
+              log('info', 'Pass 2 otomatis: mencoba ulang ' + state.failedKeys.size + ' video yang gagal.');
+              for (const fk of state.failedKeys) {
+                state.processedKeys.delete(fk);
+              }
+              state.failedKeys.clear();
+              window.scrollTo({ top: 0, behavior: 'auto' });
+              await sleep(450);
             }
-            const safety = detectSafety();
-            if (safety) {
-              state.paused = true;
+
+            while (!state.stop && processed < maxLimit) {
+              if (state.paused) {
+                await waitWhilePaused();
+                if (state.stop) break;
+              }
+              const safety = detectSafety();
+              if (safety) {
+                state.paused = true;
+                const b = bridge();
+                if (b && b.onSafetyPause) b.onSafetyPause(safety.type, safety.message);
+                await waitWhilePaused();
+                if (state.stop) break;
+              }
+
+              const nextCard = await findNextCardWithExhaustiveScroll();
+              if (!nextCard) {
+                if (state.failedKeys.size === 0) {
+                  reachedEnd = true;
+                }
+                break;
+              }
+
+              step('Menghapus @' + (nextCard.author || 'creator') + '...');
+              const res = await removeSingleFromGrid(nextCard);
+
+              if (res.status === 'safety' && res.safety) {
+                state.paused = true;
+                const b = bridge();
+                if (b && b.onSafetyPause) b.onSafetyPause(res.safety.type, res.safety.message);
+                await waitWhilePaused();
+                if (state.stop) break;
+                continue;
+              }
+
+              state.processedKeys.add(nextCard.id);
+              if (res.status === 'failed') {
+                state.failedKeys.add(nextCard.id);
+              } else {
+                state.failedKeys.delete(nextCard.id);
+                processed++;
+              }
+
               const b = bridge();
-              if (b && b.onSafetyPause) b.onSafetyPause(safety.type, safety.message);
-              await waitWhilePaused();
-              if (state.stop) break;
+              if (b && b.onItemResult) {
+                b.onItemResult(nextCard.id, nextCard.author, res.status, res.note || '');
+              }
+
+              if (state.stop || processed >= maxLimit) break;
+
+              // Respect TRUE 0-second zero-delay mode (never fall back when 0!)
+              const rawMin = Number(state.settings.minDelaySec);
+              const rawMax = Number(state.settings.maxDelaySec);
+              const minD = Number.isFinite(rawMin) ? Math.max(0, rawMin) : 0;
+              const maxD = Number.isFinite(rawMax) ? Math.max(minD, rawMax) : minD;
+              const delayMs = maxD > 0
+                ? Math.round((minD + (maxD - minD) * ((Math.random() + Math.random()) / 2)) * 1000)
+                : 0;
+              const cooldown = Boolean(state.settings.cooldownEnabled) &&
+                Number(state.settings.cooldownEvery) > 0 &&
+                processed > 0 &&
+                (processed % Number(state.settings.cooldownEvery) === 0);
+
+              if (cooldown) {
+                step('Istirahat cooldown...');
+                const okWait = await sleepSmart(Math.max(5, Number(state.settings.cooldownSec) || 10) * 1000, true, true);
+                if (!okWait) break;
+              } else if (delayMs > 0) {
+                step('Menunggu jeda...');
+                const okWait = await sleepSmart(delayMs, true, false);
+                if (!okWait) break;
+              }
             }
+          }
 
-            let cards = extractDomRepostCards();
-            registerItems(cards);
-            let nextCard = cards.find((c) => !state.processedKeys.has(c.id));
-
-            if (!nextCard) {
-              window.scrollBy({ top: 750, behavior: 'smooth' });
-              await sleep(1100);
-              cards = extractDomRepostCards();
-              registerItems(cards);
-              nextCard = cards.find((c) => !state.processedKeys.has(c.id));
-              if (!nextCard) break;
-            }
-
-            step('Menghapus @' + (nextCard.author || 'creator') + '...');
-            const res = await removeSingleFromGrid(nextCard);
-
-            if (res.status === 'safety' && res.safety) {
-              state.paused = true;
-              const b = bridge();
-              if (b && b.onSafetyPause) b.onSafetyPause(res.safety.type, res.safety.message);
-              await waitWhilePaused();
-              if (state.stop) break;
-              continue;
-            }
-
-            state.processedKeys.add(nextCard.id);
-            processed++;
-            const b = bridge();
-            if (b && b.onItemResult) {
-              b.onItemResult(nextCard.id, nextCard.author, res.status, res.note || '');
-            }
-
-            if (state.stop || processed >= maxLimit) break;
-
-            const minD = Math.max(0.5, Number(state.settings.minDelaySec) || 2.5);
-            const maxD = Math.max(minD, Number(state.settings.maxDelaySec) || 4.5);
-            const delayMs = Math.round((minD + (maxD - minD) * ((Math.random() + Math.random()) / 2)) * 1000);
-            const cooldown = state.settings.cooldownEnabled && state.settings.cooldownEvery > 0 && (processed % state.settings.cooldownEvery === 0);
-
-            step(cooldown ? 'Istirahat anti-limit...' : 'Menunggu jeda aman...');
-            const okWait = cooldown
-              ? await sleepSmart(Math.max(5, Number(state.settings.cooldownSec) || 12) * 1000, true, true)
-              : await sleepSmart(delayMs, true, false);
-            if (!okWait) break;
+          if (!state.stop && state.failedKeys.size === 0) {
+            reachedEnd = true;
           }
 
           state.mode = 'idle';
           const b = bridge();
-          if (b && b.onDeleteComplete) b.onDeleteComplete(Boolean(state.stop));
+          if (b && b.onDeleteComplete) b.onDeleteComplete(Boolean(state.stop), Boolean(reachedEnd));
         } catch (err) {
           state.mode = 'idle';
           const b = bridge();

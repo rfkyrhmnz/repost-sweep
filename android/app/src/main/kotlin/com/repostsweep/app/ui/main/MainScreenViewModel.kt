@@ -93,6 +93,10 @@ class MainScreenViewModel : ViewModel() {
     }
   }
 
+  fun dismissCleanAlert() {
+    SweepSessionStore.dismissCleanAlert()
+  }
+
   fun startDeleteAll() {
     if (uiState.value.mode == EngineMode.SCANNING || uiState.value.mode == EngineMode.DELETING) return
     val settings = uiState.value.settings
@@ -224,15 +228,15 @@ class MainScreenViewModel : ViewModel() {
         SweepSessionStore.markItemResult(item.id, item.author, st)
         processed++
 
-        val stepDelay = if (processed <= 10) 220L else if (processed % 50 == 0) 240L else 22L
+        val stepDelay = if (processed <= 8) 90L else 10L
         SweepSessionStore.updateDelayCountdown(
-          delayMs = if (processed % 50 == 0) 2500L else 1800L,
-          cooldownActive = processed % 50 == 0
+          delayMs = 0L,
+          cooldownActive = false
         )
         delay(stepDelay)
       }
 
-      SweepSessionStore.finishDeletion(stoppedByUser = false)
+      SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = true)
       SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Semua repost berhasil dibersihkan (0 tersisa)!")
     }
   }
@@ -244,15 +248,16 @@ class MainScreenViewModel : ViewModel() {
       it.copy(
         minDelaySec = preset.minSec,
         maxDelaySec = preset.maxSec,
-        cooldownEvery = preset.cooldownEvery,
-        cooldownSec = preset.cooldownSec
+        cooldownEnabled = preset != DelayPreset.INSTANT,
+        cooldownEvery = if (preset.cooldownEvery > 0) preset.cooldownEvery else it.cooldownEvery,
+        cooldownSec = if (preset.cooldownSec > 0) preset.cooldownSec else it.cooldownSec
       )
     }
   }
 
   fun updateMinDelay(value: Float) {
     SweepSessionStore.updateSettings {
-      val clamped = value.coerceIn(0.5f, 15f)
+      val clamped = value.coerceIn(0.0f, 15f)
       it.copy(minDelaySec = clamped, maxDelaySec = maxOf(clamped, it.maxDelaySec))
     }
   }

@@ -26,7 +26,8 @@ import org.json.JSONObject
  */
 object SweepSessionStore {
 
-  private const val PREFS_NAME = "repost_sweep_v3_prefs"
+  private const val PREFS_NAME = "unreel_v41_prefs"
+  private const val LEGACY_PREFS_NAME = "repost_sweep_v3_prefs"
   private const val KEY_MIN_DELAY = "min_delay_sec"
   private const val KEY_MAX_DELAY = "max_delay_sec"
   private const val KEY_COOLDOWN_ENABLED = "cooldown_enabled"
@@ -49,21 +50,22 @@ object SweepSessionStore {
     if (prefs != null) return
     val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     prefs = p
+    val legacy = context.applicationContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
 
     val loadedSettings = SweepSettings(
-      minDelaySec = p.getFloat(KEY_MIN_DELAY, 2.5f),
-      maxDelaySec = p.getFloat(KEY_MAX_DELAY, 4.5f),
-      cooldownEnabled = p.getBoolean(KEY_COOLDOWN_ENABLED, true),
+      minDelaySec = p.getFloat(KEY_MIN_DELAY, 0.0f),
+      maxDelaySec = p.getFloat(KEY_MAX_DELAY, 0.0f),
+      cooldownEnabled = p.getBoolean(KEY_COOLDOWN_ENABLED, false),
       cooldownEvery = p.getInt(KEY_COOLDOWN_EVERY, 25),
-      cooldownSec = p.getInt(KEY_COOLDOWN_SEC, 12),
+      cooldownSec = p.getInt(KEY_COOLDOWN_SEC, 10),
       maxPerSession = p.getInt(KEY_MAX_PER_SESSION, 0),
       dryRun = p.getBoolean(KEY_DRY_RUN, false)
     )
 
-    val savedUsername = p.getString(KEY_USERNAME, null)
-    val savedNickname = p.getString(KEY_NICKNAME, "") ?: ""
-    val savedAvatar = p.getString(KEY_AVATAR, null)
-    val totalCleaned = p.getInt(KEY_TOTAL_CLEANED, 0)
+    val savedUsername = p.getString(KEY_USERNAME, null) ?: legacy.getString(KEY_USERNAME, null)
+    val savedNickname = p.getString(KEY_NICKNAME, null) ?: legacy.getString(KEY_NICKNAME, "") ?: ""
+    val savedAvatar = p.getString(KEY_AVATAR, null) ?: legacy.getString(KEY_AVATAR, null)
+    val totalCleaned = maxOf(p.getInt(KEY_TOTAL_CLEANED, 0), legacy.getInt(KEY_TOTAL_CLEANED, 0))
     val loadedItems = if (hasActiveCookieSession) loadItemsFromPrefs(p) else emptyList()
 
     _state.update { cur ->
@@ -258,6 +260,7 @@ object SweepSessionStore {
       cur.copy(
         mode = EngineMode.SCANNING,
         hasCompletedScan = false,
+        showCleanAlert = false,
         safetyAlert = null,
         items = emptyList(),
         recentlyCleaned = emptyList(),
@@ -403,30 +406,54 @@ object SweepSessionStore {
     }
   }
 
-  fun finishDeletion(stoppedByUser: Boolean) {
+  fun finishDeletion(stoppedByUser: Boolean, reachedEnd: Boolean = false) {
     _state.update { cur ->
+      val nowIso = SweepLogic.currentIsoUtc()
+      val isDry = cur.settings.dryRun
+      // If the engine swept all the way to the bottom with 0 failures, reconcile any already-removed queued records to 0 remaining
+      val reconciledItems = if (!stoppedByUser && reachedEnd && cur.items.none { it.status == RepostStatus.FAILED }) {
+        cur.items.map { rec ->
+          if (rec.status == RepostStatus.QUEUED) {
+            rec.copy(
+              status = if (isDry) RepostStatus.DRY_RUN else RepostStatus.DELETED,
+              deletedAtIso = nowIso
+            )
+          } else rec
+        }
+      } else {
+        cur.items
+      }
+
+      if (cur.authState != AuthState.DEMO_MODE) saveItemsToPrefs(reconciledItems)
+
       val nextStats = recomputeStats(
         cur.stats.copy(currentDelayMs = 0L, cooldownActive = false, activeRemovingId = null),
-        cur.items
+        reconciledItems
       )
-      val allDone = !stoppedByUser && nextStats.remaining == 0 && nextStats.totalScanned > 0
+      val allDone = !stoppedByUser && (nextStats.remaining == 0 || reachedEnd) && nextStats.failed == 0
       val msg = when {
-        allDone -> "Semua repost berhasil dibersihkan!"
+        allDone -> "Semua repost sudah bersih! (0 tersisa)"
         stoppedByUser -> "Dihentikan (${nextStats.remaining} tersisa)"
         else -> "Selesai (${nextStats.remaining} tersisa)"
       }
       cur.copy(
         mode = if (allDone) EngineMode.COMPLETED else EngineMode.IDLE,
+        showCleanAlert = allDone,
         safetyAlert = null,
+        items = reconciledItems,
         stats = nextStats.copy(currentStep = msg)
       )
     }
   }
 
+  fun dismissCleanAlert() {
+    _state.update { it.copy(showCleanAlert = false) }
+  }
+
   fun updateSettings(transform: (SweepSettings) -> SweepSettings) {
     _state.update { cur ->
       val updated = transform(cur.settings).let { s ->
-        val minD = s.minDelaySec.coerceIn(0.5f, 30f)
+        val minD = s.minDelaySec.coerceIn(0.0f, 30f)
         val maxD = s.maxDelaySec.coerceIn(minD, 60f)
         s.copy(
           minDelaySec = minD,

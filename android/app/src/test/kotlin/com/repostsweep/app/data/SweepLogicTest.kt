@@ -12,11 +12,11 @@ class SweepLogicTest {
 
   @Test
   fun computeRandomDelayMs_respectsBoundsAndMidpointDistribution() {
+    assertEquals(0L, SweepLogic.computeRandomDelayMs(0.0f, 0.0f) { 0.5 })
+    assertEquals(0L, SweepLogic.computeRandomDelayMs(-1.0f, 0.0f) { 0.5 })
     assertEquals(2500L, SweepLogic.computeRandomDelayMs(2.5f, 4.5f) { 0.0 })
     assertEquals(4500L, SweepLogic.computeRandomDelayMs(2.5f, 4.5f) { 1.0 })
     assertEquals(3500L, SweepLogic.computeRandomDelayMs(2.5f, 4.5f) { 0.5 })
-    // Clamps below 0.5s and inverted bounds
-    assertEquals(500L, SweepLogic.computeRandomDelayMs(0.1f, 0.2f) { 0.5 })
     assertEquals(5000L, SweepLogic.computeRandomDelayMs(5.0f, 2.0f) { 1.0 })
   }
 

@@ -18,10 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +51,8 @@ import com.repostsweep.app.ui.components.formatCountDisplay
 import com.repostsweep.app.ui.theme.AuroraBorder
 import com.repostsweep.app.ui.theme.AuroraElevated
 import com.repostsweep.app.ui.theme.AuroraMidnight
+import com.repostsweep.app.ui.theme.AuroraMint
+import com.repostsweep.app.ui.theme.AuroraMintSoft
 import com.repostsweep.app.ui.theme.AuroraSurface
 import com.repostsweep.app.ui.theme.InkPrimary
 import com.repostsweep.app.ui.theme.InkSecondary
@@ -268,6 +272,66 @@ fun ConfirmDeleteAllDialog(
     dismissButton = {
       TextButton(onClick = onDismiss) {
         Text("Batal", color = InkSecondary)
+      }
+    }
+  )
+}
+
+@Composable
+fun CleanCompleteDialog(
+  cleanedCount: Int,
+  username: String?,
+  dryRun: Boolean,
+  onDismiss: () -> Unit
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = AuroraSurface,
+    titleContentColor = InkPrimary,
+    textContentColor = InkSecondary,
+    icon = {
+      Box(
+        modifier = Modifier
+          .size(62.dp)
+          .clip(CircleShape)
+          .background(AuroraMintSoft),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.CheckCircle,
+          contentDescription = null,
+          tint = AuroraMint,
+          modifier = Modifier.size(38.dp)
+        )
+      }
+    },
+    title = {
+      Text(
+        text = if (dryRun) "Simulasi Selesai — 0 Tersisa!" else "Semua Repost Sudah Bersih!",
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 19.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+      )
+    },
+    text = {
+      val handle = username?.takeIf { it.isNotBlank() }?.let { " pada akun @$it" } ?: ""
+      Text(
+        text = "${formatCountDisplay(cleanedCount)} video repost berhasil dibersihkan$handle tanpa sisa (0 tersisa).",
+        fontSize = 13.5.sp,
+        lineHeight = 20.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+      )
+    },
+    confirmButton = {
+      Button(
+        onClick = onDismiss,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = AuroraMint, contentColor = AuroraMidnight)
+      ) {
+        Text("Oke, Mantap!", fontWeight = FontWeight.ExtraBold)
       }
     }
   )
