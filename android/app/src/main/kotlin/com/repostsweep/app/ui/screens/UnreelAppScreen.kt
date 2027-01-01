@@ -1580,7 +1580,7 @@ private fun AccountAboutTab(
     }
 
     Text(
-      text = "Unreel v5.0.0 · Crafted by zrfkyyy · 100% Lokal di Perangkat",
+      text = "Unreel v5.1.0 · Crafted by zrfkyyy · 100% Lokal di Perangkat",
       color = InkMuted,
       fontSize = 11.sp,
       textAlign = TextAlign.Center,
@@ -1608,7 +1608,7 @@ private fun AboutCreatorCard() {
       Spacer(Modifier.width(12.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text("Tentang Unreel", color = InkPure, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
-        Text("TikTok Repost Manager · v5.0.0", color = InkSoft, fontSize = 12.sp)
+        Text("TikTok Repost Manager · v5.1.0", color = InkSoft, fontSize = 12.sp)
       }
     }
 

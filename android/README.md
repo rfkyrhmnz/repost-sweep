@@ -1,8 +1,14 @@
-# Unreel Android v5.0 — TikTok Repost Manager
+# Unreel Android v5.1 — TikTok Repost Manager
 
 Aplikasi Android modern bergaya **Obsidian Pitch-Black & Luminous Royal Purple Motion-Graphics** dengan **Editorial Hero**, **2x2 Frosted Glass Bento**, **60fps Animated Light Ribbons & Kinetic Waveform**, serta **Floating Plasma Orb Dock**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
 
-## Pembaruan Utama v5.0
+## Pembaruan Utama v5.1
+
+- **Engine Hapus 100% Anti-Sisa (Auto Reload & Verify Server TikTok):**
+  - Verifikasi ketat tiap video: hanya menandai terhapus jika `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` benar-benar hilang atau API TikTok mengonfirmasi `status_code = 0`.
+  - Deteksi throttle/rate-limit tak terlihat dari API TikTok (`429` / `status_code != 0`) dengan pemulihan otomatis dan 1x retry langsung di modal.
+  - Perbaikan scroll penuh sampai dasar halaman (`scrollY` dipulihkan setelah tiap video, tidak pernah berhenti prematur di tengah daftar panjang).
+  - **Otomatis Reload & Verify hingga 6 Putaran:** selesai satu sapuan, profil otomatis dimuat ulang langsung dari server TikTok — jika masih ada sisa 1 video pun, langsung dibersihkan otomatis sampai server TikTok benar-benar kosong (`0 tersisa`).
 
 - **Visual Motion-Graphics Ungu & Hitam:**
   - *Luminous top royal-purple mesh* (`#7C3AED` → `#4C1D95`) yang menyatu mulus ke *pure obsidian black* (`#050508`), dilengkapi 2 *flowing sine-bezier light ribbons* + *bokeh micro-particles* 60fps.

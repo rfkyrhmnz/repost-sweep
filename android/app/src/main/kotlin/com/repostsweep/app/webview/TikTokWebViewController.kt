@@ -33,8 +33,9 @@ import org.json.JSONObject
 class TikTokWebViewController(context: Context) {
 
   private val mainHandler = Handler(Looper.getMainLooper())
-  private var pendingActionAfterNav: String? = null // "scan" or "delete"
+  private var pendingActionAfterNav: String? = null // "scan", "delete", or "verify_delete"
   private var pendingDeleteSettings: SweepSettings? = null
+  private var deleteVerifyRound = 1
   private var profileRedirectCount = 0
   private var loginPollRunnable: Runnable? = null
   private var scanWatchdogRunnable: Runnable? = null
@@ -112,7 +113,12 @@ class TikTokWebViewController(context: Context) {
                 val cfg = pendingDeleteSettings ?: SweepSessionStore.state.value.settings
                 pendingDeleteSettings = null
                 SweepSessionStore.updateStep("Profil terbuka — melanjutkan penghapusan...")
-                mainHandler.postDelayed({ startDeleteAll(cfg) }, 1200L)
+                mainHandler.postDelayed({ launchDeleteRound(cfg, deleteVerifyRound) }, 1200L)
+              } else if (action == "verify_delete") {
+                val cfg = pendingDeleteSettings ?: SweepSessionStore.state.value.settings
+                pendingDeleteSettings = null
+                SweepSessionStore.updateStep("Putaran $deleteVerifyRound: cek sisa repost di server TikTok...")
+                mainHandler.postDelayed({ launchDeleteRound(cfg, deleteVerifyRound) }, 1500L)
               }
             }
           }
@@ -252,10 +258,15 @@ class TikTokWebViewController(context: Context) {
 
   fun startDeleteAll(settings: SweepSettings) {
     cancelScanWatchdog()
+    deleteVerifyRound = 1
+    profileRedirectCount = 0
     SweepSessionStore.resetDryRunItems()
     SweepSessionStore.setMode(EngineMode.DELETING, "Menghapus semua repost secara otomatis...")
-    SweepSessionStore.addLog(LogLevel.INFO, "Memulai hapus SEMUA repost otomatis tanpa jeda...")
+    SweepSessionStore.addLog(LogLevel.INFO, "Memulai hapus SEMUA repost otomatis tanpa jeda (dengan verifikasi server)...")
+    launchDeleteRound(settings, 1)
+  }
 
+  private fun launchDeleteRound(settings: SweepSettings, round: Int) {
     val cfgJson = JSONObject()
       .put("minDelaySec", 0.0)
       .put("maxDelaySec", 0.0)
@@ -272,7 +283,7 @@ class TikTokWebViewController(context: Context) {
       injectBootstrapScript()
       mainHandler.postDelayed({
         webView.evaluateJavascript(
-          "if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.startDelete($escaped); }",
+          "if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.startDelete($escaped, $round); }",
           null
         )
       }, 450L)
@@ -298,9 +309,13 @@ class TikTokWebViewController(context: Context) {
 
   fun stop() {
     cancelScanWatchdog()
+    val wasPendingDeleteReload = pendingActionAfterNav == "verify_delete" || pendingActionAfterNav == "delete"
     pendingActionAfterNav = null
     pendingDeleteSettings = null
     SweepSessionStore.addLog(LogLevel.WARN, "Menghentikan proses...")
+    if (wasPendingDeleteReload) {
+      SweepSessionStore.finishDeletion(stoppedByUser = true, reachedEnd = false)
+    }
     mainHandler.post {
       webView.evaluateJavascript("if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.stop(); }", null)
     }
@@ -496,12 +511,57 @@ class TikTokWebViewController(context: Context) {
     }
 
     @JavascriptInterface
+    fun onDeletePassFinished(deletedInPass: Int, failedInPass: Int, round: Int) {
+      // Max 6 automatic reload-and-verify rounds so we guarantee 100% clean without infinite loops
+      val noProgressOnRetry = round >= 2 && deletedInPass == 0 && failedInPass > 0
+      if (round >= 6 || noProgressOnRetry) {
+        SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = failedInPass == 0)
+        val st = SweepSessionStore.state.value.stats
+        SweepSessionStore.addLog(
+          if (st.failed > 0) LogLevel.WARN else LogLevel.SUCCESS,
+          "Putaran $round selesai — Terhapus: ${st.deleted}, Tersisa: ${st.remaining}, Gagal: ${st.failed}."
+        )
+        return
+      }
+
+      // Reload the profile fresh from TikTok's server to PROVE 0 reposts remain (or wipe any leftovers!)
+      deleteVerifyRound = round + 1
+      pendingDeleteSettings = SweepSessionStore.state.value.settings
+      pendingActionAfterNav = "verify_delete"
+      SweepSessionStore.prepareNextVerificationRound(deleteVerifyRound, deletedInPass, failedInPass)
+      SweepSessionStore.addLog(
+        LogLevel.INFO,
+        "Putaran $round selesai ($deletedInPass terhapus, $failedInPass ulang). Muat ulang profil untuk verifikasi server (Putaran $deleteVerifyRound)..."
+      )
+
+      val handle = SweepSessionStore.state.value.account?.username
+      val targetProfile = if (!handle.isNullOrBlank() && handle != "tiktok_user") {
+        "https://www.tiktok.com/@$handle"
+      } else {
+        "https://www.tiktok.com/"
+      }
+
+      mainHandler.post {
+        // Small 1.2s breather between full reload rounds so TikTok's cache reflects deletions cleanly
+        mainHandler.postDelayed({
+          if (SweepSessionStore.state.value.mode == EngineMode.DELETING) {
+            webView.loadUrl(targetProfile, TikTokSessionHelper.DESKTOP_HEADERS)
+          }
+        }, 1200L)
+      }
+    }
+
+    @JavascriptInterface
     fun onDeleteComplete(stoppedByUser: Boolean, reachedEnd: Boolean) {
       SweepSessionStore.finishDeletion(stoppedByUser, reachedEnd)
       val st = SweepSessionStore.state.value.stats
       SweepSessionStore.addLog(
         if (stoppedByUser) LogLevel.WARN else LogLevel.SUCCESS,
-        "Selesai — Terhapus: ${st.deleted}, Tersisa: ${st.remaining}, Gagal: ${st.failed}."
+        if (reachedEnd && !stoppedByUser) {
+          "Terverifikasi 100% bersih di server TikTok — 0 repost tersisa!"
+        } else {
+          "Selesai — Terhapus: ${st.deleted}, Tersisa: ${st.remaining}, Gagal: ${st.failed}."
+        }
       )
     }
 

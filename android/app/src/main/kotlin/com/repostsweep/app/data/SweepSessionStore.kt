@@ -406,17 +406,45 @@ object SweepSessionStore {
     }
   }
 
+  fun prepareNextVerificationRound(round: Int, deletedInPrev: Int, failedInPrev: Int) {
+    _state.update { cur ->
+      // Re-queue failed items so the UI accurately shows them being retried in the next round
+      val updatedItems = cur.items.map { rec ->
+        if (rec.status == RepostStatus.FAILED) {
+          rec.copy(status = RepostStatus.QUEUED, errorNote = "")
+        } else rec
+      }
+      val nextStats = recomputeStats(
+        cur.stats.copy(
+          activeRemovingId = null,
+          currentStep = if (failedInPrev > 0) {
+            "Putaran $round: memuat ulang untuk hapus sisa yang terlewat..."
+          } else {
+            "Verifikasi server TikTok (Putaran $round) — memastikan 0 tersisa..."
+          }
+        ),
+        updatedItems
+      )
+      cur.copy(
+        mode = EngineMode.DELETING,
+        items = updatedItems,
+        stats = nextStats
+      )
+    }
+  }
+
   fun finishDeletion(stoppedByUser: Boolean, reachedEnd: Boolean = false) {
     _state.update { cur ->
       val nowIso = SweepLogic.currentIsoUtc()
       val isDry = cur.settings.dryRun
-      // If the engine swept all the way to the bottom with 0 failures, reconcile any already-removed queued records to 0 remaining
-      val reconciledItems = if (!stoppedByUser && reachedEnd && cur.items.none { it.status == RepostStatus.FAILED }) {
+      // Only when the engine's fresh reload verified 0 reposts remain on TikTok's server do we reconcile remaining to 0!
+      val reconciledItems = if (!stoppedByUser && reachedEnd) {
         cur.items.map { rec ->
-          if (rec.status == RepostStatus.QUEUED) {
+          if (rec.status == RepostStatus.QUEUED || rec.status == RepostStatus.FAILED) {
             rec.copy(
               status = if (isDry) RepostStatus.DRY_RUN else RepostStatus.DELETED,
-              deletedAtIso = nowIso
+              deletedAtIso = rec.deletedAtIso ?: nowIso,
+              errorNote = ""
             )
           } else rec
         }

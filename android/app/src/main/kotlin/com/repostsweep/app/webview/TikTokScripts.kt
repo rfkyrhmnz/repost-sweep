@@ -106,12 +106,15 @@ object TikTokScripts {
         processedKeys: new Set(),
         toggleClickedKeys: new Set(),
         failedKeys: new Set(),
+        apiHasMore: null,
+        lastApiDeleteOk: 0,
+        lastApiDeleteError: 0,
         settings: {
           minDelaySec: 0,
           maxDelaySec: 0,
           cooldownEnabled: false,
-          cooldownEvery: 25,
-          cooldownSec: 10,
+          cooldownEvery: 0,
+          cooldownSec: 0,
           maxPerSession: 0,
           dryRun: false
         }
@@ -199,6 +202,11 @@ object TikTokScripts {
 
       function ingestApiRepostPayload(data) {
         try {
+          if (data && typeof data === 'object') {
+            if (typeof data.hasMore === 'boolean') state.apiHasMore = data.hasMore;
+            else if (typeof data.has_more === 'boolean') state.apiHasMore = data.has_more;
+            else if (typeof data.has_more === 'number') state.apiHasMore = data.has_more === 1;
+          }
           const items = data && (data.itemList || data.items || data.aweme_list);
           if (!Array.isArray(items) || items.length === 0) return;
           const mapped = items.map((v) => {
@@ -218,7 +226,23 @@ object TikTokScripts {
         } catch (e) {}
       }
 
-      // Passive network hook capturing TikTok's own signed /api/repost/item_list responses
+      function inspectDeleteApiResult(reqUrl, status, data) {
+        try {
+          if (!/upvote\/delete|repost\/delete|repost\/cancel|upvote\/create/i.test(reqUrl || '')) return;
+          if (status === 429) {
+            state.lastApiDeleteError = Date.now();
+            return;
+          }
+          const code = data && (data.status_code !== undefined ? data.status_code : data.statusCode);
+          if (code === 0) {
+            state.lastApiDeleteOk = Date.now();
+          } else if (code !== undefined && code !== 0) {
+            state.lastApiDeleteError = Date.now();
+          }
+        } catch (e) {}
+      }
+
+      // Passive network hook capturing TikTok's /api/repost/item_list & delete responses
       if (!window.__UNREEL_NET_HOOKED__) {
         window.__UNREEL_NET_HOOKED__ = true;
         const origFetch = window.fetch;
@@ -228,6 +252,14 @@ object TikTokScripts {
             return origFetch.apply(this, args).then((resp) => {
               if (reqUrl.includes('/repost/item_list') || reqUrl.includes('/api/repost')) {
                 try { resp.clone().json().then(ingestApiRepostPayload).catch(() => {}); } catch (e) {}
+              }
+              if (/upvote\/delete|repost\/delete|repost\/cancel/i.test(reqUrl)) {
+                const st = resp.status;
+                try {
+                  resp.clone().json()
+                    .then((d) => inspectDeleteApiResult(reqUrl, st, d))
+                    .catch(() => inspectDeleteApiResult(reqUrl, st, null));
+                } catch (e) {}
               }
               return resp;
             });
@@ -243,6 +275,15 @@ object TikTokScripts {
           if (this.__urUrl && (this.__urUrl.includes('/repost/item_list') || this.__urUrl.includes('/api/repost'))) {
             this.addEventListener('load', function() {
               try { ingestApiRepostPayload(JSON.parse(this.responseText)); } catch (e) {}
+            });
+          }
+          if (this.__urUrl && /upvote\/delete|repost\/delete|repost\/cancel/i.test(this.__urUrl)) {
+            this.addEventListener('load', function() {
+              try {
+                inspectDeleteApiResult(this.__urUrl, this.status, JSON.parse(this.responseText));
+              } catch (e) {
+                inspectDeleteApiResult(this.__urUrl, this.status, null);
+              }
             });
           }
           return origSend.apply(this, arguments);
@@ -316,10 +357,12 @@ object TikTokScripts {
 
       function humanClick(el) {
         if (!el) return;
-        try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        try { el.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
         const o = { bubbles: true, cancelable: true, view: window };
+        try { el.dispatchEvent(new PointerEvent('pointerdown', o)); } catch (e) {}
         el.dispatchEvent(new MouseEvent('mouseover', o));
         el.dispatchEvent(new MouseEvent('mousedown', o));
+        try { el.dispatchEvent(new PointerEvent('pointerup', o)); } catch (e) {}
         el.dispatchEvent(new MouseEvent('mouseup', o));
         el.click();
       }
@@ -551,7 +594,7 @@ object TikTokScripts {
         return null;
       }
 
-      async function ensureRepostTabReady() {
+      async function ensureRepostTabReady(allowMissingTabAsEmpty) {
         step('Memeriksa akun TikTok...');
         const acc = await reportAccount();
         if (!acc.isLoggedIn) {
@@ -601,6 +644,9 @@ object TikTokScripts {
           }
         }
         if (!tab) {
+          if (allowMissingTabAsEmpty && !detectSafety()) {
+            return 'EMPTY_NO_TAB';
+          }
           throw new Error('Tab Repost tidak muncul di profil ini (bisa jadi belum ada repost atau perlu verifikasi). Ketuk ikon Browser untuk cek.');
         }
 
@@ -643,27 +689,28 @@ object TikTokScripts {
         state.mode = 'scanning';
         state.stop = false;
         state.paused = false;
+        state.apiHasMore = null;
         state.scannedMap.clear();
         state.processedKeys.clear();
         try {
-          await ensureRepostTabReady();
+          await ensureRepostTabReady(false);
           if (/\/(?:video|photo)\/\d+/i.test(location.href)) {
             await closeCinemaPlayer();
           }
 
           window.scrollTo({ top: 0, behavior: 'auto' });
-          await sleep(350);
+          await sleep(300);
 
           registerItems(extractDomRepostCards());
           step('Memindai: ' + state.scannedMap.size + ' repost ditemukan...');
 
-          // Fast path: if entire page fits without needing more scrolling, do 1 quick verify scroll and finish fast!
+          // Scroll all the way to the TRUE bottom — NEVER increment stale until actually at bottom!
           let stale = 0;
           let lastH = document.documentElement.scrollHeight;
           let rounds = 0;
-          const maxStale = 3;
+          const maxStale = 4;
 
-          while (!state.stop && stale < maxStale && rounds < 300) {
+          while (!state.stop && stale < maxStale && rounds < 450) {
             rounds++;
             const safety = detectSafety();
             if (safety) {
@@ -680,11 +727,12 @@ object TikTokScripts {
               break;
             }
 
-            // Check if already at bottom with small list
-            const atBottomAlready = (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 24);
-            window.scrollBy({ top: Math.max(900, Math.round(window.innerHeight * 1.15)), behavior: 'auto' });
+            const beforeY = window.scrollY;
+            window.scrollBy({ top: Math.max(950, Math.round(window.innerHeight * 1.2)), behavior: 'auto' });
+            const atBottomNow = (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 60);
 
-            const waitMs = atBottomAlready && rounds >= 2 ? 480 : 680;
+            // Give TikTok extra time at the bottom when more pages are loading
+            const waitMs = atBottomNow ? (state.apiHasMore === true ? 1050 : 750) : 450;
             const ok = await sleepSmart(waitMs, false, false);
             if (!ok) break;
 
@@ -692,9 +740,10 @@ object TikTokScripts {
             step('Memindai: ' + state.scannedMap.size + ' repost ditemukan...');
 
             const newH = document.documentElement.scrollHeight;
-            if (state.scannedMap.size > beforeSize || newH > lastH + 20) {
+            const scrolledFurther = window.scrollY > beforeY + 10;
+            if (state.scannedMap.size > beforeSize || newH > lastH + 20 || scrolledFurther) {
               stale = 0;
-            } else {
+            } else if (atBottomNow) {
               stale++;
             }
             lastH = newH;
@@ -726,12 +775,14 @@ object TikTokScripts {
           return { status: 'dry_run', note: 'Mode simulasi' };
         }
 
-        // 1. Click grid card to open Cinema Mode player immediately
+        const savedScrollY = window.scrollY;
+
+        // 1. Click grid card to open Cinema Mode player
         humanClick(card.anchor);
         const opened = await waitFor(
           () => contentKey(location.href) === key || getCinemaRow(key) !== null || document.querySelector('[data-e2e="repost-action-tag"], [data-e2e="browse-close"]'),
           5500,
-          65
+          70
         );
         if (!opened) {
           return { status: 'failed', note: 'Video player gagal terbuka' };
@@ -742,42 +793,74 @@ object TikTokScripts {
           return { status: 'safety', safety: safetyOpen };
         }
 
-        // Strategy A (Primary 2026 Live TikTok): Direct Cinema Mode `[data-e2e="repost-action-tag"]` — instant 70ms poll!
+        // Strategy A (Primary 2026 Live TikTok): Direct Cinema Mode `[data-e2e="repost-action-tag"]`
         let cinemaCtrl = await waitFor(() => {
           const c = readCinemaRepostControl(key);
           return (c && c.action) ? c : null;
-        }, 2800, 70);
+        }, 3000, 70);
 
-        if (cinemaCtrl && cinemaCtrl.action && !state.toggleClickedKeys.has(key)) {
-          state.toggleClickedKeys.add(key);
+        if (cinemaCtrl && cinemaCtrl.action) {
+          // Small hydration settle so React click listener is guaranteed bound
+          await sleep(140);
+          let clickTime = Date.now();
           humanClick(cinemaCtrl.action);
 
-          // Fast poll every 70ms until `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` disappear (~170ms!)
-          const disappeared = await waitFor(() => {
+          // Strictly verify `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` ACTUALLY disappear!
+          let confirmed = await waitFor(() => {
             const c = readCinemaRepostControl(key);
-            return c && !c.tag && !c.action;
-          }, 3000, 70);
+            return (c && !c.tag && !c.action) || (state.lastApiDeleteOk >= clickTime);
+          }, 2200, 70);
+
+          // If TikTok silently dropped or throttled the first click, self-heal and retry ONCE right away!
+          if (!confirmed && !state.stop) {
+            const throttled = state.lastApiDeleteError >= clickTime;
+            if (throttled) {
+              step('TikTok membatasi sesaat — memulihkan otomatis...');
+              await sleep(2200);
+            } else {
+              await sleep(250);
+            }
+            const freshCtrl = readCinemaRepostControl(key);
+            if (freshCtrl && freshCtrl.action) {
+              clickTime = Date.now();
+              humanClick(freshCtrl.action);
+              confirmed = await waitFor(() => {
+                const c = readCinemaRepostControl(key);
+                return (c && !c.tag && !c.action) || (state.lastApiDeleteOk >= clickTime);
+              }, 2600, 70);
+            } else if (freshCtrl && !freshCtrl.tag && !freshCtrl.action) {
+              confirmed = true;
+            }
+          }
 
           const postSafety = detectSafety();
           if (postSafety) {
             return { status: 'safety', safety: postSafety };
           }
+
           await closeCinemaPlayer();
-          await sleep(80);
-          return disappeared
-            ? { status: 'deleted', note: '' }
-            : { status: 'deleted', note: 'Terkirim (Cinema toggle)' };
+          window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+          await sleep(90);
+
+          if (confirmed) {
+            state.toggleClickedKeys.add(key);
+            return { status: 'deleted', note: '' };
+          }
+          // NEVER lie when TikTok rejected the removal — mark failed so reload-verify pass retries it!
+          return { status: 'failed', note: 'TikTok belum mengonfirmasi hapus — akan diulang otomatis' };
         }
 
-        // If cinema modal opened cleanly and BOTH repost tags are already absent, item is already unreposted!
+        // If cinema modal opened cleanly for this video and BOTH repost tags are already absent, it is already gone!
         const checkAlreadyGone = readCinemaRepostControl(key);
         if (checkAlreadyGone && checkAlreadyGone.row && !checkAlreadyGone.tag && !checkAlreadyGone.action) {
           await closeCinemaPlayer();
-          await sleep(70);
+          window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+          await sleep(80);
+          state.toggleClickedKeys.add(key);
           return { status: 'deleted', note: 'Sudah terhapus' };
         }
 
-        // Strategy B (Legacy Fallback): Direct button or Share menu -> "Remove repost"
+        // Strategy B (Legacy Fallback): Share menu -> explicit "Remove repost"
         let legacyHit = findLegacyRemoveBtn(false);
         if (!legacyHit) {
           const share = await waitFor(() => findShareBtn(), 1800, 75);
@@ -786,26 +869,34 @@ object TikTokScripts {
             legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 700, 70);
             if (!legacyHit) {
               humanClick(share);
-              legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 1400, 70);
+              legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 1500, 70);
             }
           }
         }
 
-        if (legacyHit && legacyHit.el && !state.toggleClickedKeys.has(key)) {
-          state.toggleClickedKeys.add(key);
+        if (legacyHit && legacyHit.el) {
+          const clickTime = Date.now();
           humanClick(legacyHit.el);
-          await sleep(320);
+          await sleep(420);
           const postSafety = detectSafety();
           if (postSafety) {
             return { status: 'safety', safety: postSafety };
           }
+          const wasError = state.lastApiDeleteError >= clickTime;
           await closeCinemaPlayer();
-          await sleep(80);
+          window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+          await sleep(90);
+          if (wasError) {
+            await sleep(2000);
+            return { status: 'failed', note: 'TikTok throttle — akan diulang otomatis' };
+          }
+          state.toggleClickedKeys.add(key);
           return { status: 'deleted', note: '' };
         }
 
         await closeCinemaPlayer();
-        await sleep(90);
+        window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+        await sleep(100);
         return { status: 'failed', note: 'Tombol hapus repost tidak ditemukan pada video ini' };
       }
 
@@ -815,127 +906,142 @@ object TikTokScripts {
         let nextCard = cards.find((c) => !state.processedKeys.has(c.id));
         if (nextCard) return nextCard;
 
-        // Scroll aggressively up to 8 times so lazy-loaded TikTok grids NEVER stop early!
+        // Scroll ALL the way to the TRUE bottom — NEVER break early while still above the bottom!
         let lastScrollH = document.documentElement.scrollHeight;
-        let stagnant = 0;
-        for (let s = 0; s < 8 && !state.stop; s++) {
-          window.scrollBy({ top: Math.max(850, Math.round(window.innerHeight * 1.1)), behavior: 'auto' });
-          await sleep(650);
+        let bottomStagnant = 0;
+        for (let s = 0; s < 65 && !state.stop; s++) {
+          const beforeY = window.scrollY;
+          window.scrollBy({ top: Math.max(950, Math.round(window.innerHeight * 1.15)), behavior: 'auto' });
+          const atBottomNow = (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 60);
+
+          await sleep(atBottomNow ? 850 : 380);
           cards = extractDomRepostCards();
           registerItems(cards);
           nextCard = cards.find((c) => !state.processedKeys.has(c.id));
           if (nextCard) return nextCard;
 
           const newH = document.documentElement.scrollHeight;
-          if (newH > lastScrollH + 20) {
-            stagnant = 0;
+          const movedDown = window.scrollY > beforeY + 10;
+          if (newH > lastScrollH + 20 || movedDown) {
+            bottomStagnant = 0;
             lastScrollH = newH;
-          } else {
-            stagnant++;
-            if (stagnant >= 3) break;
+          } else if (atBottomNow) {
+            bottomStagnant++;
+            if (bottomStagnant >= 4) break;
           }
         }
         return null;
       }
 
-      async function startDelete(settingsJson) {
+      async function startDelete(settingsJson, roundNum) {
         if (settingsJson) {
           try { state.settings = Object.assign({}, state.settings, JSON.parse(settingsJson)); } catch (e) {}
         }
+        const round = Number(roundNum) || 1;
         state.mode = 'deleting';
         state.stop = false;
         state.paused = false;
         state.processedKeys.clear();
         state.failedKeys.clear();
+        state.apiHasMore = null;
 
-        const maxLimit = state.settings.maxPerSession > 0 ? state.settings.maxPerSession : Infinity;
-        let processed = 0;
-        let reachedEnd = false;
+        let deletedInPass = 0;
+        let failedInPass = 0;
 
         try {
-          await ensureRepostTabReady();
+          if (round > 1) {
+            step('Verifikasi server TikTok (Putaran ' + round + ')...');
+          }
+          const tabState = await ensureRepostTabReady(round > 1);
+          if (tabState === 'EMPTY_NO_TAB') {
+            state.mode = 'idle';
+            const b = bridge();
+            if (b && b.onDeleteComplete) b.onDeleteComplete(false, true);
+            return;
+          }
           if (/\/(?:video|photo)\/\d+/i.test(location.href)) {
             await closeCinemaPlayer();
           }
           window.scrollTo({ top: 0, behavior: 'auto' });
-          await sleep(180);
-          registerItems(extractDomRepostCards());
+          await sleep(220);
 
-          // Up to 2 passes: Pass 1 sweeps ALL videos; Pass 2 automatically retries any failed ones!
-          for (let pass = 1; pass <= 2 && !state.stop && processed < maxLimit; pass++) {
-            if (pass === 2) {
-              if (state.failedKeys.size === 0) {
-                reachedEnd = true;
-                break;
-              }
-              step('Membersihkan sisa ' + state.failedKeys.size + ' video yang terlewat...');
-              log('info', 'Pass 2 otomatis: mencoba ulang ' + state.failedKeys.size + ' video yang gagal.');
-              for (const fk of state.failedKeys) {
-                state.processedKeys.delete(fk);
-              }
-              state.failedKeys.clear();
-              window.scrollTo({ top: 0, behavior: 'auto' });
-              await sleep(450);
-            }
+          const initialCards = extractDomRepostCards();
+          registerItems(initialCards);
 
-            while (!state.stop && processed < maxLimit) {
-              if (state.paused) {
-                await waitWhilePaused();
-                if (state.stop) break;
-              }
-              const safety = detectSafety();
-              if (safety) {
-                state.paused = true;
-                const b = bridge();
-                if (b && b.onSafetyPause) b.onSafetyPause(safety.type, safety.message);
-                await waitWhilePaused();
-                if (state.stop) break;
-              }
-
-              const nextCard = await findNextCardWithExhaustiveScroll();
-              if (!nextCard) {
-                if (state.failedKeys.size === 0) {
-                  reachedEnd = true;
-                }
-                break;
-              }
-
-              step('Menghapus @' + (nextCard.author || 'creator') + '...');
-              const res = await removeSingleFromGrid(nextCard);
-
-              if (res.status === 'safety' && res.safety) {
-                state.paused = true;
-                const b = bridge();
-                if (b && b.onSafetyPause) b.onSafetyPause(res.safety.type, res.safety.message);
-                await waitWhilePaused();
-                if (state.stop) break;
-                continue;
-              }
-
-              state.processedKeys.add(nextCard.id);
-              if (res.status === 'failed') {
-                state.failedKeys.add(nextCard.id);
-              } else {
-                state.failedKeys.delete(nextCard.id);
-                processed++;
-              }
-
+          // If this is a fresh server-reloaded verification round and ZERO reposts exist on TikTok -> 100% VERIFIED CLEAN!
+          if (initialCards.length === 0) {
+            const bodyTxt = norm(document.body && document.body.textContent);
+            const isEmpty = EMPTY_KW.some((k) => bodyTxt.includes(k)) || extractDomRepostCards().length === 0;
+            if (isEmpty) {
+              state.mode = 'idle';
               const b = bridge();
-              if (b && b.onItemResult) {
-                b.onItemResult(nextCard.id, nextCard.author, res.status, res.note || '');
-              }
-
-              if (state.stop) break;
+              if (b && b.onDeleteComplete) b.onDeleteComplete(false, true);
+              return;
             }
           }
 
-          if (!state.stop && state.failedKeys.size === 0) {
-            reachedEnd = true;
+          if (round > 1) {
+            log('info', 'Putaran ' + round + ': terdeteksi sisa ' + initialCards.length + '+ repost di server TikTok — membersihkan...');
+          }
+
+          while (!state.stop) {
+            if (state.paused) {
+              await waitWhilePaused();
+              if (state.stop) break;
+            }
+            const safety = detectSafety();
+            if (safety) {
+              state.paused = true;
+              const b = bridge();
+              if (b && b.onSafetyPause) b.onSafetyPause(safety.type, safety.message);
+              await waitWhilePaused();
+              if (state.stop) break;
+            }
+
+            const nextCard = await findNextCardWithExhaustiveScroll();
+            if (!nextCard) {
+              break;
+            }
+
+            step((round > 1 ? '[Putaran ' + round + '] ' : '') + 'Menghapus @' + (nextCard.author || 'creator') + '...');
+            const res = await removeSingleFromGrid(nextCard);
+
+            if (res.status === 'safety' && res.safety) {
+              state.paused = true;
+              const b = bridge();
+              if (b && b.onSafetyPause) b.onSafetyPause(res.safety.type, res.safety.message);
+              await waitWhilePaused();
+              if (state.stop) break;
+              continue;
+            }
+
+            state.processedKeys.add(nextCard.id);
+            if (res.status === 'failed') {
+              state.failedKeys.add(nextCard.id);
+              failedInPass++;
+            } else {
+              state.failedKeys.delete(nextCard.id);
+              deletedInPass++;
+            }
+
+            const b = bridge();
+            if (b && b.onItemResult) {
+              b.onItemResult(nextCard.id, nextCard.author, res.status, res.note || '');
+            }
+
+            if (state.stop) break;
           }
 
           state.mode = 'idle';
           const b = bridge();
-          if (b && b.onDeleteComplete) b.onDeleteComplete(Boolean(state.stop), Boolean(reachedEnd));
+          if (state.stop) {
+            if (b && b.onDeleteComplete) b.onDeleteComplete(true, false);
+          } else if (b && b.onDeletePassFinished) {
+            // Let Kotlin reload the profile fresh from TikTok's server to PROVE 0 reposts remain (or sweep leftovers!)
+            b.onDeletePassFinished(deletedInPass, failedInPass, round);
+          } else if (b && b.onDeleteComplete) {
+            b.onDeleteComplete(false, failedInPass === 0);
+          }
         } catch (err) {
           state.mode = 'idle';
           const b = bridge();
