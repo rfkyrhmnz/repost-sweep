@@ -56,21 +56,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.repostsweep.app.data.SweepLogic
-import com.repostsweep.app.model.SweepSettings
 import com.repostsweep.app.ui.theme.GlassBorder
-import com.repostsweep.app.ui.theme.GlassCard
 import com.repostsweep.app.ui.theme.GlassCardSolid
 import com.repostsweep.app.ui.theme.GlassElevated
-import com.repostsweep.app.ui.theme.GlassVioletRim
 import com.repostsweep.app.ui.theme.InkMuted
 import com.repostsweep.app.ui.theme.InkPure
 import com.repostsweep.app.ui.theme.InkSoft
@@ -78,8 +71,7 @@ import com.repostsweep.app.ui.theme.MagentaSpark
 import com.repostsweep.app.ui.theme.NeonMint
 import com.repostsweep.app.ui.theme.ObsidianBlack
 import com.repostsweep.app.ui.theme.OrchidGlow
-import com.repostsweep.app.ui.theme.RoseDanger
-import com.repostsweep.app.ui.theme.RoseDangerSoft
+import com.repostsweep.app.ui.theme.PlusJakartaSans
 import com.repostsweep.app.ui.theme.VioletDeep
 import com.repostsweep.app.ui.theme.VioletMeshMid
 import com.repostsweep.app.ui.theme.VioletMeshTop
@@ -98,13 +90,14 @@ fun formatCountDisplay(count: Int): String =
   NumberFormat.getIntegerInstance(Locale.US).format(count.coerceAtLeast(0))
 
 /**
- * Custom Unreel monogram matching the Obsidian-Purple adaptive launcher icon.
+ * Unreel v6.0 signature dissolving U-arrow logo matching the new adaptive launcher icon:
+ * White bold U-hook with left upward triangular arrow + 2 dissolving lavender squares above right stub.
  */
 @Composable
 fun UnreelLogoMark(
   modifier: Modifier = Modifier,
-  size: Dp = 32.dp,
-  showBadgeBg: Boolean = true
+  size: Dp = 30.dp,
+  showBadgeBg: Boolean = false
 ) {
   Box(
     modifier = modifier
@@ -112,269 +105,344 @@ fun UnreelLogoMark(
       .then(
         if (showBadgeBg) {
           Modifier
-            .clip(RoundedCornerShape(size * 0.30f))
+            .clip(RoundedCornerShape(size * 0.28f))
             .background(
-              Brush.linearGradient(listOf(Color(0xFF2B1259), Color(0xFF0A0812)))
+              Brush.linearGradient(listOf(Color(0xFF9333EA), Color(0xFF6D28D9), Color(0xFF1E0B3B)))
             )
-            .border(1.dp, GlassBorder, RoundedCornerShape(size * 0.30f))
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(size * 0.28f))
         } else Modifier
       ),
     contentAlignment = Alignment.Center
   ) {
-    Canvas(modifier = Modifier.fillMaxSize().padding(size * 0.14f)) {
+    Canvas(modifier = Modifier.fillMaxSize().padding(if (showBadgeBg) size * 0.14f else size * 0.04f)) {
       val w = this.size.width
       val h = this.size.height
-      val stroke = w * 0.135f
+      val stroke = w * 0.145f
 
-      val leftPath = Path().apply {
-        moveTo(w * 0.24f, h * 0.22f)
-        lineTo(w * 0.24f, h * 0.60f)
-        cubicTo(w * 0.24f, h * 0.78f, w * 0.37f, h * 0.88f, w * 0.52f, h * 0.88f)
-        cubicTo(w * 0.62f, h * 0.88f, w * 0.70f, h * 0.83f, w * 0.75f, h * 0.74f)
+      // White U-hook curve (left arm up to arrowhead, right arm shorter)
+      val uPath = Path().apply {
+        moveTo(w * 0.28f, h * 0.38f)
+        lineTo(w * 0.28f, h * 0.64f)
+        cubicTo(w * 0.28f, h * 0.80f, w * 0.40f, h * 0.90f, w * 0.54f, h * 0.90f)
+        cubicTo(w * 0.68f, h * 0.90f, w * 0.79f, h * 0.80f, w * 0.79f, h * 0.64f)
+        lineTo(w * 0.79f, h * 0.58f)
       }
       drawPath(
-        path = leftPath,
-        color = OrchidGlow,
+        path = uPath,
+        color = Color.White,
         style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
       )
 
-      val rightPath = Path().apply {
-        moveTo(w * 0.78f, h * 0.22f)
-        lineTo(w * 0.78f, h * 0.55f)
-        cubicTo(w * 0.78f, h * 0.67f, w * 0.71f, h * 0.75f, w * 0.62f, h * 0.77f)
-      }
-      drawPath(
-        path = rightPath,
-        color = VioletPrimary,
-        style = Stroke(width = stroke, cap = StrokeCap.Round)
-      )
-
-      val sparkPath = Path().apply {
-        moveTo(w * 0.62f, h * 0.30f)
-        lineTo(w * 0.78f, h * 0.18f)
-        lineTo(w * 0.90f, h * 0.35f)
-      }
-      drawPath(
-        path = sparkPath,
-        color = MagentaSpark,
-        style = Stroke(width = stroke * 0.78f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-      )
-
-      val playPath = Path().apply {
-        moveTo(w * 0.44f, h * 0.40f)
-        lineTo(w * 0.61f, h * 0.50f)
-        lineTo(w * 0.44f, h * 0.60f)
+      // Solid rounded white upward arrowhead on left arm
+      val arrow = Path().apply {
+        moveTo(w * 0.28f, h * 0.10f)
+        lineTo(w * 0.48f, h * 0.42f)
+        lineTo(w * 0.08f, h * 0.42f)
         close()
       }
-      drawPath(path = playPath, color = Color.White)
+      drawPath(path = arrow, color = Color.White)
+
+      // Lower dissolving soft lavender square above right stub
+      val sq1Size = w * 0.165f
+      drawRoundRect(
+        color = Color(0xFFDDD6FE),
+        topLeft = Offset(w * 0.79f - sq1Size / 2f, h * 0.34f),
+        size = Size(sq1Size, sq1Size),
+        cornerRadius = CornerRadius(sq1Size * 0.26f, sq1Size * 0.26f)
+      )
+
+      // Upper dissolving vibrant lavender square
+      val sq2Size = w * 0.135f
+      drawRoundRect(
+        color = Color(0xFFC084FC),
+        topLeft = Offset(w * 0.79f - sq2Size / 2f, h * 0.16f),
+        size = Size(sq2Size, sq2Size),
+        cornerRadius = CornerRadius(sq2Size * 0.28f, sq2Size * 0.28f)
+      )
     }
   }
 }
 
 /**
- * 60fps Luminous Royal-Purple to Obsidian Pitch-Black Mesh Gradient + Flowing Motion-Graphics Ribbons.
- * Directly inspired by modern atmospheric luxury mobile interfaces, in Unreel's Purple & Black signature.
+ * Velvety Obsidian-Black canvas with breathing Royal-Purple radial atmosphere & subtle motion ribbons.
  */
 @Composable
 fun VioletMotionBackdrop(
   activeMode: Boolean,
   modifier: Modifier = Modifier
 ) {
-  val inf = rememberInfiniteTransition(label = "violetMotionBg")
-  val wavePhase by inf.animateFloat(
-    initialValue = 0f,
-    targetValue = (2.0 * PI).toFloat(),
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = if (activeMode) 4200 else 8600, easing = LinearEasing),
-      repeatMode = RepeatMode.Restart
-    ),
-    label = "wavePhase"
-  )
+  val inf = rememberInfiniteTransition(label = "unreelBackdrop")
   val drift by inf.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = if (activeMode) 4500 else 7800, easing = FastOutSlowInEasing),
+      animation = tween(durationMillis = if (activeMode) 4200 else 8000, easing = FastOutSlowInEasing),
       repeatMode = RepeatMode.Reverse
     ),
-    label = "meshDrift"
+    label = "backdropDrift"
   )
 
   Canvas(modifier = modifier.fillMaxSize()) {
     val w = size.width
     val h = size.height
 
-    // 1. Pure Obsidian Base
     drawRect(color = ObsidianBlack)
 
-    // 2. Velvety Saturated Upper Mesh Gradient (fades effortlessly into Pitch Black at ~55% height)
-    drawRect(
-      brush = Brush.verticalGradient(
-        colorStops = arrayOf(
-          0.0f to VioletMeshTop.copy(alpha = if (activeMode) 0.92f else 0.80f),
-          0.22f to VioletMeshMid.copy(alpha = if (activeMode) 0.68f else 0.56f),
-          0.46f to Color(0xFF190A33).copy(alpha = 0.42f),
-          0.66f to ObsidianBlack,
-          1.0f to ObsidianBlack
-        )
+    // Upper right-center velvety royal purple ambient nebula (exact tone of the mockup!)
+    val topCenter = Offset(w * (0.64f - 0.10f * drift), h * (0.14f + 0.03f * drift))
+    drawCircle(
+      brush = Brush.radialGradient(
+        colors = listOf(
+          VioletMeshTop.copy(alpha = if (activeMode) 0.56f else 0.42f),
+          VioletMeshMid.copy(alpha = if (activeMode) 0.30f else 0.22f),
+          Color.Transparent
+        ),
+        center = topCenter,
+        radius = w * 0.92f
+      ),
+      center = topCenter,
+      radius = w * 0.92f
+    )
+
+    // Subtle lower-left violet floor glow
+    val bottomGlow = Offset(w * (0.24f + 0.08f * drift), h * 0.72f)
+    drawCircle(
+      brush = Brush.radialGradient(
+        colors = listOf(VioletDeep.copy(alpha = 0.18f), Color.Transparent),
+        center = bottomGlow,
+        radius = w * 0.75f
+      ),
+      center = bottomGlow,
+      radius = w * 0.75f
+    )
+  }
+}
+
+/**
+ * Centerpiece 3D Glowing Purple Sphere inside 3 Concentric Pulsing Motion Rings (from user mockup!).
+ * Supports Idle ("—"), Scanning (0 → N), Ready (N), Live Deleting Countdown (1,000 → 0 + progress ring),
+ * and Clean Complete ("0").
+ */
+@Composable
+fun Unreel3DHeroOrb(
+  displayNumber: Int?,
+  caption: String,
+  isAnimating: Boolean,
+  progressFraction: Float? = null,
+  isCompletedClean: Boolean = false,
+  size: Dp = 204.dp,
+  modifier: Modifier = Modifier
+) {
+  val inf = rememberInfiniteTransition(label = "hero3dOrb")
+  val ringPulse by inf.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = if (isAnimating) 1600 else 3600, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "orbRingPulse"
+  )
+  val sweepAngleRot by inf.animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = 2000, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "orbSweep"
+  )
+  val animatedProgress by animateFloatAsState(
+    targetValue = (progressFraction ?: 0f).coerceIn(0f, 1f),
+    animationSpec = tween(260, easing = FastOutSlowInEasing),
+    label = "orbProg"
+  )
+
+  Box(
+    modifier = modifier.size(size),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val c = Offset(this.size.width / 2f, this.size.height / 2f)
+      val maxR = this.size.minDimension / 2f
+      val orbR = maxR * 0.60f
+
+      // 3 Delicate Concentric Orbital Rings (matching mockup)
+      val r1 = maxR * (0.74f + 0.03f * ringPulse)
+      val r2 = maxR * (0.87f + 0.03f * ringPulse)
+      val r3 = maxR * (0.98f)
+
+      drawCircle(
+        color = OrchidGlow.copy(alpha = if (isAnimating) 0.24f else 0.14f),
+        radius = r1,
+        center = c,
+        style = Stroke(width = 1.dp.toPx())
       )
-    )
+      drawCircle(
+        color = OrchidGlow.copy(alpha = if (isAnimating) 0.16f else 0.09f),
+        radius = r2,
+        center = c,
+        style = Stroke(width = 1.dp.toPx())
+      )
+      drawCircle(
+        color = OrchidGlow.copy(alpha = 0.06f),
+        radius = r3,
+        center = c,
+        style = Stroke(width = 1.dp.toPx())
+      )
 
-    // 3. Breathing Morphing Plasma Blooms (Motion Graphics depth)
-    val bloom1Center = Offset(w * (0.22f + 0.24f * drift), h * (0.06f + 0.04f * drift))
-    drawCircle(
-      brush = Brush.radialGradient(
-        colors = listOf(OrchidGlow.copy(alpha = if (activeMode) 0.42f else 0.28f), Color.Transparent),
-        center = bloom1Center,
-        radius = w * 0.82f
-      ),
-      center = bloom1Center,
-      radius = w * 0.82f
-    )
+      // Soft outer violet drop-bloom behind the 3D sphere
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(
+            (if (isCompletedClean) NeonMint else VioletPrimary).copy(alpha = if (isAnimating) 0.48f else 0.34f),
+            Color.Transparent
+          ),
+          center = c,
+          radius = orbR * 1.48f
+        ),
+        center = c,
+        radius = orbR * 1.48f
+      )
 
-    val bloom2Center = Offset(w * (0.86f - 0.22f * drift), h * (0.19f - 0.04f * drift))
-    drawCircle(
-      brush = Brush.radialGradient(
-        colors = listOf(MagentaSpark.copy(alpha = if (activeMode) 0.30f else 0.18f), Color.Transparent),
-        center = bloom2Center,
-        radius = w * 0.70f
-      ),
-      center = bloom2Center,
-      radius = w * 0.70f
-    )
+      // Glossy 3D-Shaded Luminous Purple Sphere (or Mint-Violet when 100% clean)
+      val sphereLightCenter = Offset(c.x - orbR * 0.26f, c.y - orbR * 0.28f)
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = if (isCompletedClean) {
+            listOf(Color(0xFF6EE7B7), Color(0xFF10B981), Color(0xFF064E3B))
+          } else {
+            listOf(Color(0xFFBC7BFF), Color(0xFF7B3AED), Color(0xFF2B125C), Color(0xFF14082E))
+          },
+          center = sphereLightCenter,
+          radius = orbR * 1.45f
+        ),
+        radius = orbR,
+        center = c
+      )
 
-    // 4. Dual Flowing Motion-Graphics Sine Light Ribbons gliding across the upper atmosphere
-    val ribbon1 = Path()
-    val ribbon2 = Path()
-    val steps = 28
-    for (i in 0..steps) {
-      val t = i.toFloat() / steps.toFloat()
-      val x = w * t
-      val y1 = h * 0.25f + sin(t * 2.4f * PI.toFloat() + wavePhase) * 26.dp.toPx()
-      val y2 = h * 0.31f + cos(t * 2.0f * PI.toFloat() - wavePhase * 0.85f) * 22.dp.toPx()
-      if (i == 0) {
-        ribbon1.moveTo(x, y1)
-        ribbon2.moveTo(x, y2)
-      } else {
-        ribbon1.lineTo(x, y1)
-        ribbon2.lineTo(x, y2)
+      // Crisp inner rim highlight on sphere
+      drawCircle(
+        color = Color.White.copy(alpha = 0.16f),
+        radius = orbR,
+        center = c,
+        style = Stroke(width = 1.2.dp.toPx())
+      )
+
+      // Progress Arc (when Deleting) OR Scanning Orbit Arc (when Scanning)
+      val arcR = orbR + 6.dp.toPx()
+      if (progressFraction != null) {
+        drawArc(
+          color = Color.White.copy(alpha = 0.12f),
+          startAngle = -90f,
+          sweepAngle = 360f,
+          useCenter = false,
+          topLeft = Offset(c.x - arcR, c.y - arcR),
+          size = Size(arcR * 2f, arcR * 2f),
+          style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+          brush = Brush.sweepGradient(listOf(VioletPrimary, OrchidGlow, MagentaSpark, NeonMint)),
+          startAngle = -90f,
+          sweepAngle = (animatedProgress * 360f).coerceAtLeast(8f),
+          useCenter = false,
+          topLeft = Offset(c.x - arcR, c.y - arcR),
+          size = Size(arcR * 2f, arcR * 2f),
+          style = Stroke(width = 3.8.dp.toPx(), cap = StrokeCap.Round)
+        )
+      } else if (isAnimating) {
+        drawArc(
+          brush = Brush.sweepGradient(listOf(Color.Transparent, OrchidGlow, MagentaSpark)),
+          startAngle = sweepAngleRot,
+          sweepAngle = 120f,
+          useCenter = false,
+          topLeft = Offset(c.x - arcR, c.y - arcR),
+          size = Size(arcR * 2f, arcR * 2f),
+          style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        )
       }
     }
 
-    drawPath(
-      path = ribbon1,
-      brush = Brush.horizontalGradient(
-        listOf(Color.Transparent, OrchidGlow.copy(alpha = 0.28f), MagentaSpark.copy(alpha = 0.22f), Color.Transparent)
-      ),
-      style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-    )
-    drawPath(
-      path = ribbon2,
-      brush = Brush.horizontalGradient(
-        listOf(Color.Transparent, VioletPrimary.copy(alpha = 0.24f), OrchidGlow.copy(alpha = 0.18f), Color.Transparent)
-      ),
-      style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
-    )
-
-    // 5. Delicate Floating Bokeh Micro-Particles
-    val seeds = listOf(
-      Triple(0.14f, 0.14f, 2.2f),
-      Triple(0.76f, 0.10f, 2.8f),
-      Triple(0.58f, 0.22f, 1.8f),
-      Triple(0.88f, 0.29f, 2.4f),
-      Triple(0.28f, 0.34f, 1.6f),
-      Triple(0.42f, 0.09f, 2.0f)
-    )
-    seeds.forEachIndexed { idx, (fx, fy, radDp) ->
-      val floatY = sin(wavePhase + idx * 1.15f) * 10.dp.toPx()
-      val alpha = (0.22f + 0.22f * ((sin(wavePhase * 1.3f + idx) + 1f) / 2f))
-      drawCircle(
-        color = if (idx % 2 == 0) OrchidGlow.copy(alpha = alpha) else Color.White.copy(alpha = alpha * 0.8f),
-        radius = radDp.dp.toPx(),
-        center = Offset(w * fx, h * fy + floatY)
+    // Center Number & Label inside the 3D Sphere
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+      modifier = Modifier.padding(horizontal = 24.dp)
+    ) {
+      if (displayNumber == null) {
+        Text(
+          text = "—",
+          color = Color.White,
+          fontFamily = PlusJakartaSans,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 36.sp
+        )
+      } else {
+        RollingMetricNumber(
+          value = displayNumber,
+          color = Color.White,
+          fontSizeSp = if (displayNumber >= 1000) 32 else 38
+        )
+      }
+      Spacer(Modifier.height(2.dp))
+      Text(
+        text = caption,
+        color = Color.White.copy(alpha = 0.82f),
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        textAlign = TextAlign.Center
       )
     }
   }
 }
 
 /**
- * Glowing 3D-lit Rotating Purple-Orchid Plasma Orb (signature motion-graphics core emblem).
+ * Compact 3D Purple Orb Avatar (used in Account card & Thumbnail fallback tiles from the mockup).
  */
 @Composable
-fun MotionPlasmaOrb(
-  active: Boolean,
-  size: Dp = 32.dp,
+fun Mini3DPurpleOrb(
+  size: Dp = 44.dp,
+  label: String? = null,
   modifier: Modifier = Modifier
 ) {
-  val inf = rememberInfiniteTransition(label = "plasmaOrb")
-  val spin by inf.animateFloat(
-    initialValue = 0f,
-    targetValue = 360f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = if (active) 1600 else 5600, easing = LinearEasing),
-      repeatMode = RepeatMode.Restart
-    ),
-    label = "orbSpin"
-  )
-  val pulse by inf.animateFloat(
-    initialValue = 0.90f,
-    targetValue = 1.08f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = if (active) 700 else 2200, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "orbPulse"
-  )
-
-  Canvas(modifier = modifier.size(size)) {
-    val c = Offset(this.size.width / 2f, this.size.height / 2f)
-    val r = (this.size.minDimension / 2f) * 0.84f
-
-    // Outer radiant purple halo
-    drawCircle(
-      brush = Brush.radialGradient(
-        colors = listOf(OrchidGlow.copy(alpha = if (active) 0.58f else 0.35f), Color.Transparent),
-        center = c,
-        radius = (this.size.minDimension / 2f) * pulse
-      ),
-      center = c,
-      radius = (this.size.minDimension / 2f) * pulse
-    )
-
-    // Rotating luminous liquid-violet sphere
-    rotate(degrees = spin, pivot = c) {
+  Box(
+    modifier = modifier.size(size),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val c = Offset(this.size.width / 2f, this.size.height / 2f)
+      val r = this.size.minDimension / 2f
       drawCircle(
-        brush = Brush.sweepGradient(
-          colors = listOf(VioletDeep, OrchidGlow, Color.White, MagentaSpark, VioletPrimary, VioletDeep),
-          center = c
+        brush = Brush.radialGradient(
+          colors = listOf(Color(0xFFD8B4FE), Color(0xFF7C3AED), Color(0xFF281054)),
+          center = Offset(c.x - r * 0.28f, c.y - r * 0.28f),
+          radius = r * 1.45f
         ),
         radius = r,
         center = c
       )
     }
-
-    // Crisp specular glass highlight top-left
-    drawCircle(
-      brush = Brush.radialGradient(
-        colors = listOf(Color.White.copy(alpha = 0.85f), Color.Transparent),
-        center = Offset(c.x - r * 0.32f, c.y - r * 0.32f),
-        radius = r * 0.65f
-      ),
-      radius = r * 0.55f,
-      center = Offset(c.x - r * 0.25f, c.y - r * 0.25f)
-    )
+    if (!label.isNullOrBlank()) {
+      Text(
+        text = label,
+        color = Color.White,
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = (size.value * 0.31f).sp
+      )
+    }
   }
 }
 
 /**
  * 60fps Animated Kinetic Motion-Graphics Bar Spectrum / Equalizer.
- * Pulses rhythmically during Scanning & Live Deleting for unmistakable kinetic motion energy.
  */
 @Composable
 fun KineticMotionWaveform(
   active: Boolean,
-  barCount: Int = 26,
-  height: Dp = 36.dp,
+  barCount: Int = 24,
+  height: Dp = 28.dp,
   modifier: Modifier = Modifier
 ) {
   val inf = rememberInfiniteTransition(label = "kineticWave")
@@ -382,44 +450,33 @@ fun KineticMotionWaveform(
     initialValue = 0f,
     targetValue = (2.0 * PI).toFloat(),
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = if (active) 1150 else 3600, easing = LinearEasing),
+      animation = tween(durationMillis = if (active) 950 else 3400, easing = LinearEasing),
       repeatMode = RepeatMode.Restart
     ),
     label = "waveBarPhase"
   )
 
-  Canvas(
-    modifier = modifier
-      .fillMaxWidth()
-      .height(height)
-  ) {
+  Canvas(modifier = modifier.fillMaxWidth().height(height)) {
     val w = size.width
     val h = size.height
-    val gap = w / (barCount * 2f - 1f)
-    val barW = (gap * 0.92f).coerceIn(2.dp.toPx(), 5.dp.toPx())
+    val barW = (w / (barCount * 2f)).coerceIn(2.dp.toPx(), 4.5.dp.toPx())
     val stepX = w / barCount
 
     for (i in 0 until barCount) {
       val normPos = i.toFloat() / (barCount - 1).coerceAtLeast(1)
-      val envelope = sin(normPos * PI.toFloat()) // tapered edges like studio audio spectrum
-      val harmonic = (sin(phase + i * 0.52f) * 0.55f + cos(phase * 1.4f - i * 0.34f) * 0.45f)
+      val env = sin(normPos * PI.toFloat())
+      val harm = sin(phase + i * 0.55f) * 0.55f + cos(phase * 1.3f - i * 0.35f) * 0.45f
       val amp = if (active) {
-        (0.18f + 0.82f * ((harmonic + 1f) / 2f) * (0.35f + 0.65f * envelope)).coerceIn(0.16f, 1f)
+        (0.18f + 0.82f * ((harm + 1f) / 2f) * (0.35f + 0.65f * env)).coerceIn(0.16f, 1f)
       } else {
-        (0.14f + 0.28f * ((harmonic + 1f) / 2f) * envelope).coerceIn(0.12f, 0.45f)
+        (0.14f + 0.25f * ((harm + 1f) / 2f) * env).coerceIn(0.12f, 0.4f)
       }
       val barH = h * amp
       val x = i * stepX + (stepX - barW) / 2f
       val y = (h - barH) / 2f
-
-      val barColor = when {
-        normPos < 0.35f -> VioletPrimary
-        normPos < 0.72f -> OrchidGlow
-        else -> MagentaSpark
-      }
-
+      val color = if (normPos < 0.45f) VioletPrimary else if (normPos < 0.78f) OrchidGlow else MagentaSpark
       drawRoundRect(
-        color = barColor.copy(alpha = if (active) 0.92f else 0.45f),
+        color = color.copy(alpha = if (active) 0.92f else 0.45f),
         topLeft = Offset(x, y),
         size = Size(barW, barH),
         cornerRadius = CornerRadius(barW / 2f, barW / 2f)
@@ -429,85 +486,13 @@ fun KineticMotionWaveform(
 }
 
 /**
- * Translucent Dark-Glass 2x2 Action Card (honoring the sleek frosted glass grid from the reference).
- */
-@Composable
-fun GlassFeatureTile(
-  icon: ImageVector,
-  title: String,
-  subtitle: String,
-  accentColor: Color,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier
-) {
-  val interaction = remember { MutableInteractionSource() }
-  val pressed by interaction.collectIsPressedAsState()
-  val scale by animateFloatAsState(
-    targetValue = if (pressed) 0.96f else 1f,
-    animationSpec = tween(110),
-    label = "tileScale"
-  )
-
-  Column(
-    modifier = modifier
-      .scale(scale)
-      .height(126.dp)
-      .clip(RoundedCornerShape(22.dp))
-      .background(
-        Brush.verticalGradient(
-          listOf(Color(0xD9171426), GlassCard)
-        )
-      )
-      .border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
-      .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-      .padding(16.dp),
-    verticalArrangement = Arrangement.SpaceBetween
-  ) {
-    Box(
-      modifier = Modifier
-        .size(38.dp)
-        .clip(CircleShape)
-        .background(accentColor.copy(alpha = 0.16f))
-        .border(1.dp, accentColor.copy(alpha = 0.38f), CircleShape),
-      contentAlignment = Alignment.Center
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = title,
-        tint = accentColor,
-        modifier = Modifier.size(19.dp)
-      )
-    }
-
-    Column {
-      Text(
-        text = title,
-        color = InkPure,
-        fontWeight = FontWeight.Bold,
-        fontSize = 14.5.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-      Spacer(Modifier.height(2.dp))
-      Text(
-        text = subtitle,
-        color = InkSoft,
-        fontSize = 11.5.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-    }
-  }
-}
-
-/**
- * Rolling numeric counter with smooth vertical digit slide transition (1,000 → 999 → 0).
+ * Rolling numeric counter in Plus Jakarta Sans ExtraBold.
  */
 @Composable
 fun RollingMetricNumber(
   value: Int,
   color: Color,
-  fontSizeSp: Int = 54,
+  fontSizeSp: Int = 36,
   modifier: Modifier = Modifier
 ) {
   AnimatedContent(
@@ -515,10 +500,10 @@ fun RollingMetricNumber(
     modifier = modifier,
     transitionSpec = {
       val dir = if (targetState < initialState) 1 else -1
-      (slideInVertically(animationSpec = tween(160)) { h -> (h * 0.35f * dir).roundToInt() } +
-        fadeIn(tween(140))) togetherWith
-        (slideOutVertically(animationSpec = tween(140)) { h -> (-h * 0.35f * dir).roundToInt() } +
-          fadeOut(tween(110))) using SizeTransform(clip = false)
+      (slideInVertically(animationSpec = tween(140)) { h -> (h * 0.35f * dir).roundToInt() } +
+        fadeIn(tween(120))) togetherWith
+        (slideOutVertically(animationSpec = tween(120)) { h -> (-h * 0.35f * dir).roundToInt() } +
+          fadeOut(tween(100))) using SizeTransform(clip = false)
     },
     label = "rollingCounter"
   ) { target ->
@@ -526,210 +511,15 @@ fun RollingMetricNumber(
       text = formatCountDisplay(target),
       color = color,
       fontSize = fontSizeSp.sp,
+      fontFamily = PlusJakartaSans,
       fontWeight = FontWeight.ExtraBold,
-      fontFamily = FontFamily.Monospace,
-      letterSpacing = (-1.8).sp
+      letterSpacing = (-1.0).sp
     )
   }
 }
 
 /**
- * Kinetic Glass Telemetry Card during Live Deletion (1,000 → 0):
- * Rolling countdown + Neon-Violet radial progress ring + 60fps Motion Waveform + Terhapus/Gagal/Total chips.
- */
-@Composable
-fun MotionCountdownDeck(
-  remaining: Int,
-  total: Int,
-  deleted: Int,
-  failed: Int,
-  isPaused: Boolean,
-  currentStep: String,
-  settings: SweepSettings,
-  modifier: Modifier = Modifier
-) {
-  val doneCount = (total - remaining).coerceAtLeast(0)
-  val rawProgress = if (total > 0) (doneCount.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-  val animatedProgress by animateFloatAsState(
-    targetValue = rawProgress,
-    animationSpec = tween(300, easing = FastOutSlowInEasing),
-    label = "ringProgress"
-  )
-  val percent = (animatedProgress * 100f).roundToInt()
-  val etaText = if (remaining > 0) {
-    SweepLogic.formatDuration(SweepLogic.estimateRemainingSeconds(remaining, settings))
-  } else "Selesai"
-
-  val badgeColor = if (isPaused) WarmAmber else MagentaSpark
-  val badgeSoft = if (isPaused) WarmAmberSoft else VioletSoft
-  val badgeText = if (isPaused) "DIJEDA" else "MENGHAPUS OTOMATIS"
-
-  Column(
-    modifier = modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(26.dp))
-      .background(Brush.verticalGradient(listOf(Color(0xE018122E), GlassCard)))
-      .border(1.dp, GlassVioletRim, RoundedCornerShape(26.dp))
-      .padding(18.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Row(
-        modifier = Modifier
-          .clip(CircleShape)
-          .background(badgeSoft)
-          .border(1.dp, badgeColor.copy(alpha = 0.45f), CircleShape)
-          .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Box(
-          modifier = Modifier
-            .size(7.dp)
-            .clip(CircleShape)
-            .background(badgeColor)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-          text = badgeText,
-          color = badgeColor,
-          fontWeight = FontWeight.Bold,
-          fontSize = 10.5.sp,
-          letterSpacing = 0.6.sp
-        )
-      }
-
-      Text(
-        text = "ETA ~$etaText",
-        color = InkSoft,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold
-      )
-    }
-
-    // Main Split Countdown + Circular Neon Ring
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
-        RollingMetricNumber(
-          value = remaining,
-          color = if (remaining == 0) NeonMint else InkPure,
-          fontSizeSp = 50
-        )
-        Text(
-          text = "TERSISA DARI ${formatCountDisplay(total)} REPOST",
-          color = InkSoft,
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = 0.5.sp
-        )
-        Spacer(Modifier.height(5.dp))
-        Text(
-          text = currentStep,
-          color = OrchidGlow,
-          fontSize = 12.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
-
-      Spacer(Modifier.width(12.dp))
-
-      Box(
-        modifier = Modifier.size(86.dp),
-        contentAlignment = Alignment.Center
-      ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-          val strokeW = 7.dp.toPx()
-          val pad = strokeW / 2f
-          val arcSize = Size(this.size.width - strokeW, this.size.height - strokeW)
-          drawArc(
-            color = GlassElevated,
-            startAngle = -90f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = Offset(pad, pad),
-            size = arcSize,
-            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-          )
-          drawArc(
-            brush = Brush.sweepGradient(listOf(VioletDeep, VioletPrimary, OrchidGlow, MagentaSpark)),
-            startAngle = -90f,
-            sweepAngle = (animatedProgress * 360f).coerceAtLeast(4f),
-            useCenter = false,
-            topLeft = Offset(pad, pad),
-            size = arcSize,
-            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-          )
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(
-            text = "$percent%",
-            color = InkPure,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 17.sp
-          )
-          Text(
-            text = "PROGRES",
-            color = InkMuted,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold
-          )
-        }
-      }
-    }
-
-    // Live 60fps Motion Waveform inside Deck
-    KineticMotionWaveform(active = !isPaused && remaining > 0, height = 28.dp)
-
-    // Clean 3-Metric Glass Strip
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      MiniGlassStat("Terhapus", formatCountDisplay(deleted), NeonMint, Modifier.weight(1f))
-      MiniGlassStat("Gagal", formatCountDisplay(failed), if (failed > 0) RoseDanger else InkMuted, Modifier.weight(1f))
-      MiniGlassStat("Total", formatCountDisplay(total), OrchidGlow, Modifier.weight(1f))
-    }
-  }
-}
-
-@Composable
-private fun MiniGlassStat(
-  label: String,
-  value: String,
-  accent: Color,
-  modifier: Modifier = Modifier
-) {
-  Column(
-    modifier = modifier
-      .clip(RoundedCornerShape(14.dp))
-      .background(ObsidianBlack.copy(alpha = 0.55f))
-      .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-      .padding(horizontal = 10.dp, vertical = 8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally
-  ) {
-    Text(
-      text = value,
-      color = accent,
-      fontFamily = FontFamily.Monospace,
-      fontWeight = FontWeight.ExtraBold,
-      fontSize = 15.sp
-    )
-    Text(text = label, color = InkSoft, fontSize = 10.5.sp)
-  }
-}
-
-/**
- * Live diagnostic banner shown during Scanning OR whenever an error/timeout occurs.
+ * Live diagnostic banner shown during Scanning or on Error.
  */
 @Composable
 fun LiveScanStatusBanner(
@@ -751,23 +541,24 @@ fun LiveScanStatusBanner(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(20.dp))
+      .clip(RoundedCornerShape(18.dp))
       .background(bg)
-      .border(1.dp, stroke, RoundedCornerShape(20.dp))
+      .border(1.dp, stroke, RoundedCornerShape(18.dp))
       .padding(14.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
     Row(verticalAlignment = Alignment.Top) {
       if (hasError) {
-        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = WarmAmber, modifier = Modifier.size(19.dp))
+        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = WarmAmber, modifier = Modifier.size(18.dp))
       } else {
-        MotionPlasmaOrb(active = true, size = 18.dp, modifier = Modifier.padding(top = 2.dp))
+        Mini3DPurpleOrb(size = 16.dp, modifier = Modifier.padding(top = 2.dp))
       }
       Spacer(Modifier.width(10.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = if (hasError) "Perlu Perhatian" else "Status Scan Live",
+          text = if (hasError) "Perlu perhatian" else "Status langsung",
           color = if (hasError) WarmAmber else OrchidGlow,
+          fontFamily = PlusJakartaSans,
           fontWeight = FontWeight.Bold,
           fontSize = 11.5.sp
         )
@@ -775,6 +566,7 @@ fun LiveScanStatusBanner(
         Text(
           text = if (hasError) errorText else stepText,
           color = InkPure,
+          fontFamily = PlusJakartaSans,
           fontSize = 12.5.sp,
           lineHeight = 18.sp
         )
@@ -809,7 +601,7 @@ fun LiveScanStatusBanner(
           ) {
             Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(5.dp))
-            Text("Scan Ulang", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text("Pindai ulang", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
           }
         }
       }
@@ -818,12 +610,11 @@ fun LiveScanStatusBanner(
 }
 
 /**
- * Luminous Purple-Magenta primary action button with tactile press feedback.
+ * Full-width glowing Royal-Violet pill button matching the user's revised mockup.
  */
 @Composable
-fun VioletMotionButton(
+fun VioletPillButton(
   text: String,
-  colors: List<Color>,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
@@ -831,26 +622,26 @@ fun VioletMotionButton(
 ) {
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
-  val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(100), label = "btnScale")
+  val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(90), label = "pillScale")
 
   Box(
     modifier = modifier
       .scale(scale)
       .fillMaxWidth()
-      .height(55.dp)
-      .clip(RoundedCornerShape(18.dp))
+      .height(52.dp)
+      .clip(CircleShape)
       .background(
-        if (enabled) Brush.horizontalGradient(colors)
+        if (enabled) Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF9333EA)))
         else Brush.horizontalGradient(listOf(GlassElevated, GlassElevated))
       )
-      .border(1.dp, if (enabled) Color(0x44FFFFFF) else GlassBorder, RoundedCornerShape(18.dp))
+      .border(1.dp, if (enabled) Color(0x40FFFFFF) else GlassBorder, CircleShape)
       .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
     contentAlignment = Alignment.Center
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.Center,
-      modifier = Modifier.padding(horizontal = 16.dp)
+      modifier = Modifier.padding(horizontal = 18.dp)
     ) {
       if (leadingIcon != null) {
         leadingIcon()
@@ -859,8 +650,56 @@ fun VioletMotionButton(
       Text(
         text = text,
         color = if (enabled) Color.White else InkMuted,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Bold,
-        fontSize = 15.sp
+        fontSize = 14.5.sp
+      )
+    }
+  }
+}
+
+/**
+ * Sleek dark obsidian outlined pill button matching the mockup ("Coba simulasi dulu", "Ekspor CSV").
+ */
+@Composable
+fun DarkGlassPillButton(
+  text: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  textColor: Color = InkPure,
+  borderColor: Color = GlassBorder,
+  leadingIcon: (@Composable () -> Unit)? = null
+) {
+  val interaction = remember { MutableInteractionSource() }
+  val pressed by interaction.collectIsPressedAsState()
+  val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(90), label = "darkPillScale")
+
+  Box(
+    modifier = modifier
+      .scale(scale)
+      .fillMaxWidth()
+      .height(50.dp)
+      .clip(CircleShape)
+      .background(Color(0xCC0D0919))
+      .border(1.dp, borderColor, CircleShape)
+      .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+    contentAlignment = Alignment.Center
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+      modifier = Modifier.padding(horizontal = 14.dp)
+    ) {
+      if (leadingIcon != null) {
+        leadingIcon()
+        Spacer(Modifier.width(6.dp))
+      }
+      Text(
+        text = text,
+        color = textColor,
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.5.sp
       )
     }
   }

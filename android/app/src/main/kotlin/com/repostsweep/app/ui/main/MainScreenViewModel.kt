@@ -97,13 +97,13 @@ class MainScreenViewModel : ViewModel() {
     SweepSessionStore.dismissCleanAlert()
   }
 
-  fun startDeleteAll() {
+  fun startDeleteAll(selectedIds: List<String> = emptyList()) {
     if (uiState.value.mode == EngineMode.SCANNING || uiState.value.mode == EngineMode.DELETING) return
     val settings = uiState.value.settings
     if (uiState.value.authState == AuthState.DEMO_MODE) {
-      runDemoDeleteAll()
+      runDemoDeleteAll(selectedIds)
     } else {
-      webController?.startDeleteAll(settings)
+      webController?.startDeleteAll(settings, selectedIds)
     }
   }
 
@@ -204,23 +204,25 @@ class MainScreenViewModel : ViewModel() {
     }
   }
 
-  private fun runDemoDeleteAll() {
+  private fun runDemoDeleteAll(selectedIds: List<String> = emptyList()) {
     demoJob?.cancel()
     demoPaused = false
     SweepSessionStore.resetDryRunItems()
-    SweepSessionStore.setMode(EngineMode.DELETING, "Menghapus 1,000 repost...")
-    SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Menghapus 1,000 → 0 repost...")
+    val targetSet = selectedIds.takeIf { it.isNotEmpty() }?.toSet()
+    val queued = uiState.value.items.filter {
+      it.status == RepostStatus.QUEUED && (targetSet == null || targetSet.contains(it.id))
+    }
+    SweepSessionStore.setMode(EngineMode.DELETING, "Menghapus ${queued.size} repost super cepat...")
+    SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Mode Hyper-Speed — menghapus ${queued.size} → 0 repost...")
 
     demoJob = viewModelScope.launch {
       val settings = uiState.value.settings
-      val maxLimit = if (settings.maxPerSession > 0) settings.maxPerSession else Int.MAX_VALUE
-      val queued = uiState.value.items.filter { it.status == RepostStatus.QUEUED }
       var processed = 0
 
       for (item in queued) {
-        if (!isActive || processed >= maxLimit) break
+        if (!isActive) break
         while (demoPaused && isActive) {
-          delay(150L)
+          delay(120L)
         }
         if (!isActive) break
 
@@ -228,16 +230,14 @@ class MainScreenViewModel : ViewModel() {
         SweepSessionStore.markItemResult(item.id, item.author, st)
         processed++
 
-        val stepDelay = if (processed <= 8) 90L else 10L
-        SweepSessionStore.updateDelayCountdown(
-          delayMs = 0L,
-          cooldownActive = false
-        )
+        val stepDelay = if (processed <= 6) 65L else 8L
+        SweepSessionStore.updateDelayCountdown(delayMs = 0L, cooldownActive = false)
         delay(stepDelay)
       }
 
-      SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = true)
-      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Semua repost berhasil dibersihkan (0 tersisa)!")
+      val allCleared = targetSet == null || uiState.value.items.none { it.status == RepostStatus.QUEUED }
+      SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = allCleared)
+      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Selesai — $processed repost berhasil dihapus!")
     }
   }
 

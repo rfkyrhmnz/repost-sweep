@@ -161,7 +161,7 @@ fun MainScreen(
         onSelectLoginMethod = { viewModel.startLogin(it) },
         onEnterDemoMode = { viewModel.enterDemoMode() },
         onStartScan = { viewModel.startScan() },
-        onStartDeleteAll = { viewModel.startDeleteAll() },
+        onStartDeleteAll = { selectedIds -> viewModel.startDeleteAll(selectedIds) },
         onPauseResume = { viewModel.pauseOrResume() },
         onStopJob = { viewModel.stopActiveJob() },
         onOpenBrowser = { viewModel.openLiveBrowser() },

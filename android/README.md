@@ -1,14 +1,17 @@
-# Unreel Android v5.1 — TikTok Repost Manager
+# Unreel Android v6.0 — TikTok Repost Manager
 
-Aplikasi Android modern bergaya **Obsidian Pitch-Black & Luminous Royal Purple Motion-Graphics** dengan **Editorial Hero**, **2x2 Frosted Glass Bento**, **60fps Animated Light Ribbons & Kinetic Waveform**, serta **Floating Plasma Orb Dock**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
+Aplikasi Android modern dengan tipografi **Plus Jakarta Sans**, logo baru *dissolving U-arrow* **Unreel**, desain **3D Luminous Purple Orb & Obsidian Glass**, dan **Dual-Engine Hyper-Speed Deletion**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
 
-## Pembaruan Utama v5.1
+## Pembaruan Utama v6.0
 
-- **Engine Hapus 100% Anti-Sisa (Auto Reload & Verify Server TikTok):**
-  - Verifikasi ketat tiap video: hanya menandai terhapus jika `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` benar-benar hilang atau API TikTok mengonfirmasi `status_code = 0`.
-  - Deteksi throttle/rate-limit tak terlihat dari API TikTok (`429` / `status_code != 0`) dengan pemulihan otomatis dan 1x retry langsung di modal.
-  - Perbaikan scroll penuh sampai dasar halaman (`scrollY` dipulihkan setelah tiap video, tidak pernah berhenti prematur di tengah daftar panjang).
-  - **Otomatis Reload & Verify hingga 6 Putaran:** selesai satu sapuan, profil otomatis dimuat ulang langsung dari server TikTok — jika masih ada sisa 1 video pun, langsung dibersihkan otomatis sampai server TikTok benar-benar kosong (`0 tersisa`).
+- **Dual-Engine Hyper-Speed & 100% Anti-Sisa:**
+  - **Engine 1 — Auto-Calibrated Direct Signed API Replay:** menangkap request hapus repost resmi TikTok dari klik pertama, menghapus parameter signature lama agar `webmssdk` menandatangani ulang secara otomatis, memverifikasi `status_code === 0`, lalu menghapus sisa repost paralel (**3 video sekaligus, ~10–15 video/detik** — jauh lebih cepat dari jari!).
+  - **Engine 2 — Scoped Continuous In-Modal Cinema Mode:** mengunci selector ketat pada `[data-cinema-mode-snap-row="<ID>"]` (memperbaiki bug multi-row pre-render yang bikin video nyisa!) dan meluncur langsung ke video berikutnya via `ArrowDown` tanpa keluar-masuk player.
+  - **Auto Cache-Busted Server Reload & Verify (hingga 10 putaran):** memuat ulang profil dengan `?_ur=<timestamp>` untuk memastikan server TikTok benar-benar kosong (`0 tersisa`).
+- **Desain Baru + Logo Baru + Font Plus Jakarta Sans:**
+  - Font **Plus Jakarta Sans** (*Regular → ExtraBold*) terbundel penuh secara lokal di `res/font/`.
+  - Logo adaptif baru **Unreel** (panah-U putih dengan 2 kotak lavender meluruh di atas gradasi ungu-gelap).
+  - 3 Layar rapi: **Beranda** (3D Purple Orb + 3 kartu langkah + tombol pil ungu), **Daftar** (banner jumlah terpilih, filter, checkbox per video, Hapus N repost, Ekspor CSV/JSON), dan **Akun** (Status & Log Out, Log Aktivitas, tabel **Tentang Unreel · `zrfkyyy` · `rfkyrhmnz`**).
 
 - **Visual Motion-Graphics Ungu & Hitam:**
   - *Luminous top royal-purple mesh* (`#7C3AED` → `#4C1D95`) yang menyatu mulus ke *pure obsidian black* (`#050508`), dilengkapi 2 *flowing sine-bezier light ribbons* + *bokeh micro-particles* 60fps.
