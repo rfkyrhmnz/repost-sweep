@@ -108,12 +108,12 @@ class MainScreenViewModel : ViewModel() {
     if (uiState.value.authState == AuthState.DEMO_MODE) {
       if (mode == EngineMode.DELETING) {
         demoPaused = true
-        SweepSessionStore.setMode(EngineMode.PAUSED, "Simulasi dijeda")
-        SweepSessionStore.addLog(LogLevel.WARN, "[Demo] Penghapusan dijeda.")
+        SweepSessionStore.setMode(EngineMode.PAUSED, "Paused")
+        SweepSessionStore.addLog(LogLevel.WARN, "[Demo] Paused.")
       } else if (mode == EngineMode.PAUSED) {
         demoPaused = false
-        SweepSessionStore.setMode(EngineMode.DELETING, "Melanjutkan simulasi...")
-        SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Melanjutkan penghapusan...")
+        SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left")
+        SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Resumed.")
       }
       return
     }
@@ -140,29 +140,32 @@ class MainScreenViewModel : ViewModel() {
     webController?.stop()
   }
 
-  /* ---------------- Demo Mode (1,000 Repost Live Showcase) ---------------- */
+  /* ---------------- Demo Mode (1,000 Reposts Live Animation Showcase) ---------------- */
 
   private fun runDemoScan() {
     demoJob?.cancel()
     demoPaused = false
-    SweepSessionStore.prepareNewScan()
-    SweepSessionStore.addLog(LogLevel.SCAN, "[Demo] Memindai profil @demo_creator...")
+    SweepSessionStore.setMode(EngineMode.CHECKING_LOGIN, "Checking login...")
 
     val sampleAuthors = listOf(
-      "@kuliner_nusantara", "@tech_indonesia", "@travel_bali", "@komedi_receh",
-      "@musik_indie", "@desain_uiux", "@otomotif_id", "@gaming_squad",
-      "@kopi_senja", "@cat_lovers_id"
+      "whiteline", "applepieandelmo", "kuliner_nusantara", "tech_indonesia",
+      "travel_bali", "komedi_receh", "musik_indie", "desain_uiux",
+      "otomotif_id", "kopi_senja"
     )
     val sampleCaptions = listOf(
-      "Rekomendasi tempat nongkrong estetik malam ini",
-      "Tips produktif buat anak kuliah & developer",
-      "Resep simpel 5 menit langsung jadi enak banget",
-      "Momen sunset terbaik yang pernah direkam",
-      "Tutorial animasi clean pakai Android Compose",
+      "piii sinyo nabrak piiii #carsoftiktok",
+      "POV nongkrong estetik tengah malam",
+      "Tips produktif buat developer & mahasiswa",
+      "Resep simpel 5 menit langsung jadi",
+      "Momen sunset terbaik Bali 2026",
       "Review gadget terbaru worth it atau skip?"
     )
 
     demoJob = viewModelScope.launch {
+      delay(450L)
+      SweepSessionStore.prepareNewScan()
+      SweepSessionStore.addLog(LogLevel.SCAN, "[Demo] Scanning @demo_user reposts...")
+
       val totalDemo = 1000
       val batchSize = 50
       val nowIso = SweepLogic.currentIsoUtc()
@@ -178,7 +181,8 @@ class MainScreenViewModel : ViewModel() {
                 author = sampleAuthors[created % sampleAuthors.size],
                 description = "${sampleCaptions[created % sampleCaptions.size]} #$created",
                 views = "${(created % 95) + 5}.${created % 9}K",
-                url = "https://www.tiktok.com/${sampleAuthors[created % sampleAuthors.size]}/video/740000000$created",
+                year = if (created % 3 == 0) "2025" else "2026",
+                url = "https://www.tiktok.com/@${sampleAuthors[created % sampleAuthors.size]}/video/740000000$created",
                 status = RepostStatus.QUEUED,
                 scannedAtIso = nowIso
               )
@@ -186,11 +190,11 @@ class MainScreenViewModel : ViewModel() {
           }
         }
         SweepSessionStore.appendScannedBatch(batch)
-        delay(95L)
+        delay(85L)
       }
 
       SweepSessionStore.completeScan(stoppedEarly = false)
-      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Scan selesai! Total ditemukan 1.000 repost.")
+      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Scan complete — 1,000 reposts found.")
     }
   }
 
@@ -198,8 +202,8 @@ class MainScreenViewModel : ViewModel() {
     demoJob?.cancel()
     demoPaused = false
     SweepSessionStore.resetDryRunItems()
-    SweepSessionStore.setMode(EngineMode.DELETING, "Menghapus 1.000 repost...")
-    SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Memulai penghapusan 1.000 → 0 repost...")
+    SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left")
+    SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Removing 1,000 → 0 reposts...")
 
     demoJob = viewModelScope.launch {
       val settings = uiState.value.settings
@@ -218,17 +222,16 @@ class MainScreenViewModel : ViewModel() {
         SweepSessionStore.markItemResult(item.id, item.author, st)
         processed++
 
-        // Smooth visual countdown speed in demo mode (fast enough to watch 1000 -> 0 gracefully!)
-        val fakeDelay = if (processed % 50 == 0) 280L else 28L
+        val stepDelay = if (processed <= 10) 220L else if (processed % 50 == 0) 240L else 22L
         SweepSessionStore.updateDelayCountdown(
-          delayMs = if (processed % 50 == 0) 2800L else 1800L,
+          delayMs = if (processed % 50 == 0) 2500L else 1800L,
           cooldownActive = processed % 50 == 0
         )
-        delay(fakeDelay)
+        delay(stepDelay)
       }
 
       SweepSessionStore.finishDeletion(stoppedByUser = false)
-      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Semua repost selesai dibersihkan (0 tersisa)!")
+      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] All reposts cleared (0 left)!")
     }
   }
 
@@ -293,10 +296,10 @@ class MainScreenViewModel : ViewModel() {
     )
 
   fun logExportSuccess(filename: String, count: Int) {
-    SweepSessionStore.addLog(LogLevel.SUCCESS, "Berhasil menyimpan $count data repost ke $filename.")
+    SweepSessionStore.addLog(LogLevel.SUCCESS, "Exported $count items to $filename.")
   }
 
   fun logExportError(message: String) {
-    SweepSessionStore.addLog(LogLevel.ERROR, "Gagal export file: $message")
+    SweepSessionStore.addLog(LogLevel.ERROR, "Export failed: $message")
   }
 }

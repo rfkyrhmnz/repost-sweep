@@ -1,26 +1,25 @@
 package com.repostsweep.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val RepostSweepLightScheme = lightColorScheme(
-  primary = BrandBlue,
+private val RepostSweepOledScheme = darkColorScheme(
+  primary = VioletGlow,
   onPrimary = Color.White,
-  primaryContainer = BrandBlueSoft,
-  onPrimaryContainer = BrandBlueDark,
-  secondary = AccentSky,
+  primaryContainer = VioletMuted,
+  onPrimaryContainer = TextOffWhite,
+  secondary = VioletDeep,
   onSecondary = Color.White,
   tertiary = AccentRose,
-  onTertiary = Color.White,
-  background = PageCanvas,
-  onBackground = InkPrimary,
-  surface = CardWhite,
-  onSurface = InkPrimary,
-  surfaceVariant = InputSurface,
-  onSurfaceVariant = InkSecondary,
-  outline = DividerLight,
+  background = OledBlack,
+  onBackground = TextOffWhite,
+  surface = SurfaceCard,
+  onSurface = TextOffWhite,
+  surfaceVariant = SurfaceElevated,
+  onSurfaceVariant = TextSecondary,
+  outline = BorderHairline,
   error = AccentRose
 )
 
@@ -29,7 +28,7 @@ fun RepostSweepTheme(
   content: @Composable () -> Unit
 ) {
   MaterialTheme(
-    colorScheme = RepostSweepLightScheme,
+    colorScheme = RepostSweepOledScheme,
     typography = Typography,
     content = content
   )

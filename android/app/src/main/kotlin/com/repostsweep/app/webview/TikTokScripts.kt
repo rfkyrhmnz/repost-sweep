@@ -1,16 +1,34 @@
 package com.repostsweep.app.webview
 
 /**
- * Self-contained JavaScript automation & network-observer engine injected into
- * the authenticated TikTok WebView. Communicates with Kotlin via `window.RepostSweepNative`.
+ * Upgraded TikTok WebView JavaScript automation & passive API observer engine.
+ * - Fetches true logged-in account (@username, avatarUrl) via same-origin `/passport/web/account/info/`
+ * - Captures full video thumbnails, creator handles, captions, and year from BOTH
+ *   TikTok's own signed `/api/repost/item_list` responses AND rendered DOM repost cards
+ * - Works reliably inside a full-size background WebView (never 1px!)
  */
 object TikTokScripts {
 
   /**
-   * Forces a wide desktop viewport so TikTok keeps the scannable QR code view visible
-   * instead of redirecting narrow screens to phone/email login, and clicks "Use QR code"
-   * if TikTok lands on the multi-option login picker.
+   * Forces a wide desktop viewport so TikTok keeps the scannable QR code view & desktop profile
+   * Reposts tab visible instead of downgrading to mobile layouts.
    */
+  val FORCE_DESKTOP_VIEWPORT_JS: String = """
+    (function() {
+      try {
+        var meta = document.querySelector('meta[name="viewport"]');
+        if (!meta) {
+          meta = document.createElement('meta');
+          meta.name = 'viewport';
+          if (document.head) document.head.appendChild(meta);
+        }
+        if (meta) {
+          meta.setAttribute('content', 'width=1200, initial-scale=0.34, minimum-scale=0.25, maximum-scale=2.5, user-scalable=yes');
+        }
+      } catch (e) {}
+    })();
+  """.trimIndent()
+
   val FORCE_DESKTOP_QR_JS: String = """
     (function() {
       try {
@@ -18,12 +36,11 @@ object TikTokScripts {
         if (!meta) {
           meta = document.createElement('meta');
           meta.name = 'viewport';
-          document.head && document.head.appendChild(meta);
+          if (document.head) document.head.appendChild(meta);
         }
         if (meta) {
           meta.setAttribute('content', 'width=1120, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.5, user-scalable=yes');
         }
-        // If TikTok showed the general login chooser, auto-select the QR Code option
         var norm = function(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
         var path = (window.location.pathname || '').toLowerCase();
         if (path.indexOf('/login') === 0 && path.indexOf('qrcode') === -1) {
@@ -46,10 +63,6 @@ object TikTokScripts {
     })();
   """.trimIndent()
 
-  /**
-   * Installs the passive `/api/repost/item_list` interceptor & core automation controller
-   * (`window.__RS_ENGINE__`) safely once per page load.
-   */
   val BOOTSTRAP_JS: String = """
     (function() {
       if (window.__RS_ENGINE__) {
@@ -58,7 +71,7 @@ object TikTokScripts {
       }
 
       const REMOVE_KW = [
-        'remove repost', 'undo repost', 'unrepost',
+        'remove repost', 'delete repost', 'undo repost', 'unrepost',
         'hapus postingan ulang', 'batalkan postingan ulang',
         'batal posting ulang', 'hapus repost'
       ];
@@ -87,6 +100,7 @@ object TikTokScripts {
         mode: 'idle',
         stop: false,
         paused: false,
+        accountCache: null,
         scannedMap: new Map(),
         processedKeys: new Set(),
         settings: {
@@ -123,33 +137,12 @@ object TikTokScripts {
         };
       }
 
-      function registerItems(list) {
-        const added = [];
-        const now = new Date().toISOString();
-        for (const it of list) {
-          const key = it.id || it.videoId || it.url;
-          if (!key) continue;
-          if (!state.scannedMap.has(key)) {
-            const rec = {
-              id: String(key),
-              author: it.author ? '@' + String(it.author).replace(/^@/, '') : '',
-              description: String(it.description || '').trim(),
-              views: String(it.views || ''),
-              url: String(it.url || ''),
-              status: 'queued',
-              scannedAtIso: now
-            };
-            state.scannedMap.set(key, rec);
-            added.push(rec);
-          }
+      function extractYear(createTime) {
+        const sec = Number(createTime);
+        if (Number.isFinite(sec) && sec > 1500000000) {
+          return String(new Date(sec * 1000).getFullYear());
         }
-        if (added.length > 0) {
-          const b = bridge();
-          if (b && b.onScanBatchJson) {
-            b.onScanBatchJson(JSON.stringify(added));
-          }
-        }
-        return added.length;
+        return String(new Date().getFullYear());
       }
 
       function formatCount(n) {
@@ -158,6 +151,37 @@ object TikTokScripts {
         if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
         if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
         return String(num);
+      }
+
+      function registerItems(list) {
+        const addedOrUpdated = [];
+        const now = new Date().toISOString();
+        for (const it of list) {
+          const key = it.id || it.videoId || it.url;
+          if (!key) continue;
+          const prev = state.scannedMap.get(String(key));
+          const rec = {
+            id: String(key),
+            author: it.author ? String(it.author).replace(/^@/, '') : (prev ? prev.author : ''),
+            description: String(it.description || (prev ? prev.description : '')).trim(),
+            views: String(it.views || (prev ? prev.views : '')),
+            thumbnailUrl: String(it.thumbnailUrl || (prev ? prev.thumbnailUrl : '')),
+            year: String(it.year || (prev ? prev.year : String(new Date().getFullYear()))),
+            url: String(it.url || (prev ? prev.url : '')),
+            status: 'queued',
+            scannedAtIso: prev ? prev.scannedAtIso : now
+          };
+          const changed = !prev || (!prev.thumbnailUrl && rec.thumbnailUrl) || (!prev.description && rec.description);
+          state.scannedMap.set(String(key), rec);
+          if (changed) addedOrUpdated.push(rec);
+        }
+        if (addedOrUpdated.length > 0) {
+          const b = bridge();
+          if (b && b.onScanBatchJson) {
+            b.onScanBatchJson(JSON.stringify(addedOrUpdated));
+          }
+        }
+        return addedOrUpdated.length;
       }
 
       function ingestApiRepostPayload(data) {
@@ -169,8 +193,11 @@ object TikTokScripts {
             const author = (v.author && (v.author.uniqueId || v.author.unique_id)) || '';
             const desc = v.desc || '';
             const plays = (v.stats && v.stats.playCount) || (v.statistics && v.statistics.play_count) || '';
+            const cover = (v.video && (v.video.cover || v.video.originCover || v.video.dynamicCover)) ||
+                          (v.imagePost && v.imagePost.cover && v.imagePost.cover.imageURL && v.imagePost.cover.imageURL.urlList && v.imagePost.cover.imageURL.urlList[0]) || '';
+            const year = extractYear(v.createTime || v.create_time);
             const url = author && id ? ('https://www.tiktok.com/@' + author + '/video/' + id) : '';
-            return { id, author, description: desc, views: formatCount(plays), url };
+            return { id, author, description: desc, views: formatCount(plays), thumbnailUrl: cover, year, url };
           }).filter((x) => x.id);
           if (mapped.length > 0) {
             registerItems(mapped);
@@ -230,8 +257,29 @@ object TikTokScripts {
         return null;
       }
 
-      function detectAccount() {
+      async function fetchAccountFromPassport() {
+        try {
+          const resp = await fetch('https://www.tiktok.com/passport/web/account/info/', {
+            credentials: 'include'
+          });
+          if (!resp.ok) return null;
+          const json = await resp.json();
+          const d = json && json.data;
+          if (d && (d.username || d.user_id_str || d.user_id)) {
+            return {
+              isLoggedIn: true,
+              username: d.username || '',
+              nickname: d.screen_name || d.name || '',
+              avatarUrl: d.avatar_url || ''
+            };
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      async function reportAccount() {
         const hyd = readHydrationUser();
+        const passport = await fetchAccountFromPassport();
         const loginBtn = document.querySelector('[data-e2e="top-login-button"], [data-e2e="nav-login-button"]');
         const hasVisibleLogin = Boolean(loginBtn && isVisible(loginBtn));
         const profileLink = document.querySelector('a[data-e2e="nav-profile"], [data-e2e="nav-profile"] a, [data-e2e="profile-icon"] a');
@@ -240,26 +288,27 @@ object TikTokScripts {
           const m = (profileLink.getAttribute('href') || '').match(/^\/@([^/?#]+)/);
           if (m) navUser = m[1];
         }
-        const username = navUser || (hyd && hyd.username) || '';
-        const isLoggedIn = Boolean(!hasVisibleLogin && (username || profileLink || document.querySelector('[data-e2e="profile-icon"]')));
-        const repostTab = findRepostTab();
-        const isOnRepostTab = Boolean(document.querySelector('[data-e2e="user-repost-item-list"]') || (repostTab && repostTab.getAttribute('aria-selected') === 'true'));
-        return {
-          isLoggedIn,
-          username,
-          nickname: (hyd && hyd.nickname) || '',
-          avatarUrl: (hyd && hyd.avatarUrl) || '',
-          path: window.location.pathname || '/',
-          isOnRepostTab
-        };
+        const username = (passport && passport.username) || navUser || (hyd && hyd.username) || '';
+        const nickname = (passport && passport.nickname) || (hyd && hyd.nickname) || '';
+        const avatarUrl = (passport && passport.avatarUrl) || (hyd && hyd.avatarUrl) || '';
+        const isLoggedIn = Boolean((passport && passport.isLoggedIn) || (!hasVisibleLogin && (username || profileLink)));
+
+        const acc = { isLoggedIn, username, nickname, avatarUrl, path: window.location.pathname || '/' };
+        state.accountCache = acc;
+        const b = bridge();
+        if (b && b.onAccountJson) {
+          b.onAccountJson(JSON.stringify(acc));
+        }
+        return acc;
       }
 
       function findRepostTab() {
         const direct = document.querySelector('[data-e2e="repost-tab"], [data-e2e="repost-tab-icon"]');
         if (direct) return direct;
-        const cands = document.querySelectorAll('[role="tab"], [class*="FeedTab"] p, [class*="TabItem"]');
+        const cands = document.querySelectorAll('[role="tab"], [class*="FeedTab"] p, [class*="FeedTab"] div, [class*="TabItem"]');
         for (const el of cands) {
-          if (TAB_KW.includes(norm(el.textContent || el.getAttribute('aria-label')))) return el;
+          const t = norm(el.textContent || el.getAttribute('aria-label'));
+          if (TAB_KW.includes(t)) return el;
         }
         return null;
       }
@@ -285,6 +334,7 @@ object TikTokScripts {
             author: parsed.author,
             description: (descEl && descEl.textContent) || (a && a.getAttribute('title')) || (img && img.getAttribute('alt')) || '',
             views: (viewsEl && viewsEl.textContent) || '',
+            thumbnailUrl: (img && (img.currentSrc || img.getAttribute('src'))) || '',
             url: parsed.url
           });
         }
@@ -294,7 +344,7 @@ object TikTokScripts {
       function detectSafety() {
         const cap = document.querySelector('#captcha-verify-image, #captcha_container, .captcha_verify_container, [id*="captcha-verify"], [class*="secsdk-captcha"]');
         if (cap && isVisible(cap)) {
-          return { type: 'captcha', message: 'Verifikasi keamanan (CAPTCHA) TikTok muncul. Selesaikan puzzle di browser lalu tekan Lanjutkan.' };
+          return { type: 'captcha', message: 'Verifikasi keamanan (CAPTCHA) TikTok muncul. Selesaikan puzzle lalu tekan Lanjutkan.' };
         }
         const dialogs = document.querySelectorAll('[role="dialog"], [class*="TuxModal"]');
         for (const d of dialogs) {
@@ -309,7 +359,7 @@ object TikTokScripts {
           if (!isVisible(a)) continue;
           const t = norm(a.textContent);
           if (RATE_LIMIT_KW.some((k) => t.includes(k))) {
-            return { type: 'rate_limit', message: 'TikTok mendeteksi aktivitas terlalu cepat. Dijeda otomatis agar akun tetap aman.' };
+            return { type: 'rate_limit', message: 'TikTok mendeteksi aktivitas terlalu cepat. Dijeda otomatis agar aman.' };
           }
         }
         return null;
@@ -338,7 +388,7 @@ object TikTokScripts {
           if (state.stop) return null;
           const r = fn();
           if (r) return r;
-          await sleep(200);
+          await sleep(220);
         }
         return null;
       }
@@ -418,30 +468,40 @@ object TikTokScripts {
       }
 
       async function ensureRepostTabOpen() {
-        const acc = detectAccount();
+        const acc = await reportAccount();
         if (!acc.isLoggedIn) {
-          throw new Error('Akun TikTok belum terdeteksi login.');
+          throw new Error('Sesi TikTok belum login. Klik Connect untuk login dulu.');
         }
+
+        const expectedProfilePath = acc.username ? ('/@' + acc.username.toLowerCase()) : '';
+        const curPath = (window.location.pathname || '').toLowerCase();
+
         let tab = findRepostTab();
-        if (!tab) {
-          const profileNav = document.querySelector('a[data-e2e="nav-profile"], [data-e2e="nav-profile"] a, [data-e2e="profile-icon"]');
-          if (profileNav) {
-            log('info', 'Membuka halaman Profil TikTok...');
-            humanClick(profileNav);
-            tab = await waitFor(() => findRepostTab(), 7000);
-          } else if (acc.username) {
+        if (!tab || (expectedProfilePath && !curPath.startsWith(expectedProfilePath))) {
+          if (acc.username) {
+            log('info', 'Membuka profil @' + acc.username + '...');
             window.location.href = 'https://www.tiktok.com/@' + acc.username;
             throw new Error('NAVIGATING_PROFILE');
           }
+          const profileNav = document.querySelector('a[data-e2e="nav-profile"], [data-e2e="nav-profile"] a, [data-e2e="profile-icon"]');
+          if (profileNav) {
+            humanClick(profileNav);
+            tab = await waitFor(() => findRepostTab(), 7000);
+          }
+        }
+
+        if (!tab) {
+          tab = await waitFor(() => findRepostTab(), 5000);
         }
         if (!tab) {
-          throw new Error('Tab Repost tidak muncul di tampilan web TikTok. Buka Browser di pojok atas untuk memeriksa halaman profil.');
+          throw new Error('Tab Repost tidak ditemukan di halaman profil. Ketuk ikon Browser di pojok kanan atas untuk memeriksa.');
         }
+
         if (!document.querySelector('[data-e2e="user-repost-item-list"]') && tab.getAttribute('aria-selected') !== 'true') {
           log('info', 'Membuka tab Repost...');
           humanClick(tab);
-          await waitFor(() => document.querySelector('[data-e2e="user-repost-item-list"]') || extractDomRepostCards().length > 0, 5500);
-          await sleep(600);
+          await waitFor(() => document.querySelector('[data-e2e="user-repost-item-list"]') || extractDomRepostCards().length > 0, 6000);
+          await sleep(700);
         }
       }
 
@@ -481,7 +541,7 @@ object TikTokScripts {
             if (state.scannedMap.size === 0 && EMPTY_KW.some((k) => bodyTxt.includes(k))) {
               break;
             }
-            window.scrollBy({ top: Math.max(550, Math.round(window.innerHeight * 0.85)), behavior: 'smooth' });
+            window.scrollBy({ top: Math.max(600, Math.round(window.innerHeight * 0.85)), behavior: 'smooth' });
             const ok = await sleepSmart(1150 + Math.round(Math.random() * 400), false, false);
             if (!ok) break;
 
@@ -535,7 +595,6 @@ object TikTokScripts {
               if (state.stop) break;
             }
 
-            // Open modal if not currently open
             const modalOpen = Boolean(document.querySelector('[data-e2e="browse-close"], [data-e2e="browse-video"]') || parseVideoUrl(window.location.href));
             if (!modalOpen) {
               const cards = extractDomRepostCards();
@@ -557,12 +616,17 @@ object TikTokScripts {
 
             const activeParsed = parseVideoUrl(window.location.href);
             const key = (activeParsed && activeParsed.videoId) || ('item_' + (processed + 1));
-            const author = activeParsed ? ('@' + activeParsed.author) : '';
+            const author = activeParsed ? activeParsed.author : '';
 
             if (state.processedKeys.has(key)) {
               const moved = await advanceNextVideo(key);
               if (!moved) break;
               continue;
+            }
+
+            const bStart = bridge();
+            if (bStart && bStart.onActiveRemoving) {
+              bStart.onActiveRemoving(String(key), author);
             }
 
             let status = 'failed';
@@ -580,13 +644,13 @@ object TikTokScripts {
                   hit = await waitFor(() => findRemoveBtn(true), 950);
                   if (!hit) {
                     humanClick(share);
-                    hit = await waitFor(() => findRemoveBtn(true), 1600);
+                    hit = await waitFor(() => findRemoveBtn(true), 1700);
                   }
                 }
               }
               if (hit && hit.el) {
                 humanClick(hit.el);
-                await sleep(700);
+                await sleep(750);
                 const postSafety = detectSafety();
                 if (postSafety) {
                   state.paused = true;
@@ -671,12 +735,7 @@ object TikTokScripts {
       }
 
       window.__RS_ENGINE__ = {
-        reportAccount: function() {
-          const b = bridge();
-          if (b && b.onAccountJson) {
-            b.onAccountJson(JSON.stringify(detectAccount()));
-          }
-        },
+        reportAccount,
         startScan,
         startDelete,
         pause: function() { state.paused = true; },

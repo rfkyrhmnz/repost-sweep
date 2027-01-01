@@ -1,7 +1,7 @@
 package com.repostsweep.app.model
 
 enum class AuthState {
-  LOGGED_OUT,
+  GUEST,
   LOGGING_IN,
   LOGGED_IN,
   DEMO_MODE
@@ -15,19 +15,19 @@ enum class LoginMethod(
 ) {
   QR_CODE(
     title = "Login dengan Kode QR",
-    subtitle = "Scan QR langsung dari aplikasi TikTok kamu",
-    badge = "Paling Cepat",
+    subtitle = "Scan QR langsung dari aplikasi TikTok",
+    badge = "Tercepat",
     url = "https://www.tiktok.com/login/qrcode"
   ),
   PHONE_OR_EMAIL(
     title = "Nomor HP / Email / Username",
-    subtitle = "Masuk memakai akun & verifikasi OTP TikTok",
+    subtitle = "Masuk memakai akun & kode verifikasi",
     badge = null,
     url = "https://www.tiktok.com/login/phone-or-email/email"
   ),
   ALL_OPTIONS(
-    title = "Google / Facebook / Akun Lainnya",
-    subtitle = "Buka semua pilihan login resmi dari TikTok",
+    title = "Google / Facebook / Lainnya",
+    subtitle = "Semua opsi login resmi di halaman TikTok",
     badge = null,
     url = "https://www.tiktok.com/login"
   )
@@ -35,6 +35,7 @@ enum class LoginMethod(
 
 enum class EngineMode {
   IDLE,
+  CHECKING_LOGIN,
   SCANNING,
   DELETING,
   PAUSED,
@@ -102,6 +103,8 @@ data class RepostRecord(
   val author: String = "",
   val description: String = "",
   val views: String = "",
+  val thumbnailUrl: String = "",
+  val year: String = "",
   val url: String = "",
   val status: RepostStatus = RepostStatus.QUEUED,
   val scannedAtIso: String = "",
@@ -121,18 +124,20 @@ data class SweepStats(
   val dryRunCount: Int = 0,
   val failed: Int = 0,
   val remaining: Int = 0,
+  val totalCleanedAllTime: Int = 0,
   val currentDelayMs: Long = 0L,
   val cooldownActive: Boolean = false,
+  val activeRemovingId: String? = null,
   val currentVideoLabel: String = "",
-  val currentAction: String = "Tekan Scan untuk menghitung repost kamu"
+  val currentAction: String = "Ready to scan"
 )
 
 data class SweepUiState(
-  val authState: AuthState = AuthState.LOGGED_OUT,
+  val authState: AuthState = AuthState.GUEST,
   val activeLoginMethod: LoginMethod? = null,
   val account: TikTokAccount? = null,
   val webViewVisible: Boolean = false,
-  val webViewTitle: String = "TikTok",
+  val webViewTitle: String = "tiktok.com",
   val webViewUrl: String = "",
   val webViewLoading: Boolean = false,
   val hasCompletedScan: Boolean = false,
@@ -141,5 +146,6 @@ data class SweepUiState(
   val settings: SweepSettings = SweepSettings(),
   val stats: SweepStats = SweepStats(),
   val items: List<RepostRecord> = emptyList(),
+  val recentlyCleaned: List<RepostRecord> = emptyList(),
   val logs: List<LogEntry> = emptyList()
 )

@@ -9,26 +9,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repostsweep.app.data.SweepLogic
-import com.repostsweep.app.model.AuthState
-import com.repostsweep.app.ui.screens.DashboardScreen
-import com.repostsweep.app.ui.screens.LoginScreen
+import com.repostsweep.app.ui.screens.ClearTokHomeScreen
 import com.repostsweep.app.ui.screens.WebViewChromeHeader
-import com.repostsweep.app.ui.theme.CardWhite
-import com.repostsweep.app.ui.theme.PageCanvas
+import com.repostsweep.app.ui.theme.OledBlack
 
 @Composable
 fun MainScreen(
@@ -49,10 +43,10 @@ fun MainScreen(
         val csv = viewModel.buildExportCsv(pendingExportDeletedOnly)
         context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
         viewModel.logExportSuccess("CSV", records.size)
-        Toast.makeText(context, "CSV disimpan (${records.size} data)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "CSV saved (${records.size} items)", Toast.LENGTH_SHORT).show()
       }.onFailure { err ->
         viewModel.logExportError(err.message ?: "Error")
-        Toast.makeText(context, "Gagal menyimpan CSV", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Failed to save CSV", Toast.LENGTH_SHORT).show()
       }
     }
   }
@@ -66,10 +60,10 @@ fun MainScreen(
         val json = viewModel.buildExportJson(pendingExportDeletedOnly)
         context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
         viewModel.logExportSuccess("JSON", records.size)
-        Toast.makeText(context, "JSON disimpan (${records.size} data)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "JSON saved (${records.size} items)", Toast.LENGTH_SHORT).show()
       }.onFailure { err ->
         viewModel.logExportError(err.message ?: "Error")
-        Toast.makeText(context, "Gagal menyimpan JSON", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Failed to save JSON", Toast.LENGTH_SHORT).show()
       }
     }
   }
@@ -81,66 +75,17 @@ fun MainScreen(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(PageCanvas)
+      .background(OledBlack)
   ) {
-    val isAuthenticated = state.authState == AuthState.LOGGED_IN || state.authState == AuthState.DEMO_MODE
-    if (!isAuthenticated) {
-      LoginScreen(
-        onSelectLoginMethod = { method -> viewModel.startLogin(method) },
-        onEnterDemoMode = { viewModel.enterDemoMode() }
-      )
-    } else {
-      DashboardScreen(
-        state = state,
-        onStartScan = { viewModel.startScan() },
-        onStartDeleteAll = { viewModel.startDeleteAll() },
-        onPauseResume = { viewModel.pauseOrResume() },
-        onStopJob = { viewModel.stopActiveJob() },
-        onOpenBrowser = { viewModel.openLiveBrowser() },
-        onLogout = { viewModel.logout() },
-        onSelectPreset = { viewModel.applyPreset(it) },
-        onMinDelayChange = { viewModel.updateMinDelay(it) },
-        onMaxDelayChange = { viewModel.updateMaxDelay(it) },
-        onMaxSessionChange = { viewModel.updateMaxPerSession(it) },
-        onToggleCooldown = { viewModel.toggleCooldown(it) },
-        onToggleDryRun = { viewModel.toggleDryRun(it) },
-        onClearLogs = { viewModel.clearLogs() },
-        onExportCsv = { deletedOnly ->
-          val count = viewModel.recordsForExport(deletedOnly).size
-          if (count == 0) {
-            Toast.makeText(context, "Belum ada data untuk di-export", Toast.LENGTH_SHORT).show()
-          } else {
-            pendingExportDeletedOnly = deletedOnly
-            val scope = if (deletedOnly) "deleted" else "all"
-            csvLauncher.launch("tiktok-reposts-$scope-${SweepLogic.exportFileStamp()}.csv")
-          }
-        },
-        onExportJson = { deletedOnly ->
-          val count = viewModel.recordsForExport(deletedOnly).size
-          if (count == 0) {
-            Toast.makeText(context, "Belum ada data untuk di-export", Toast.LENGTH_SHORT).show()
-          } else {
-            pendingExportDeletedOnly = deletedOnly
-            val scope = if (deletedOnly) "deleted" else "all"
-            jsonLauncher.launch("tiktok-reposts-$scope-${SweepLogic.exportFileStamp()}.json")
-          }
-        }
-      )
-    }
-
-    val webOverlayModifier = if (state.webViewVisible) {
-      Modifier
+    // 1. CRITICAL FIX: Full-Size Persistent TikTok WebView!
+    // Always rendered at full screen size (NEVER 1dp!) so TikTok's Desktop Reposts grid,
+    // getBoundingClientRect(), lazy scrolling, and thumbnails work 100% reliably behind the UI!
+    Column(
+      modifier = Modifier
         .fillMaxSize()
-        .zIndex(10f)
-        .background(CardWhite)
-    } else {
-      Modifier
-        .size(1.dp)
-        .alpha(0f)
-        .zIndex(-1f)
-    }
-
-    Column(modifier = webOverlayModifier) {
+        .zIndex(if (state.webViewVisible) 10f else 0f)
+        .background(OledBlack)
+    ) {
       if (state.webViewVisible) {
         WebViewChromeHeader(
           state = state,
@@ -148,7 +93,7 @@ fun MainScreen(
           onClose = { viewModel.closeWebViewSheet() },
           onVerifyLoginNow = {
             if (!viewModel.verifyLoginManually()) {
-              Toast.makeText(context, "Sesi login TikTok belum selesai — selesaikan login dulu ya.", Toast.LENGTH_SHORT).show()
+              Toast.makeText(context, "Login belum terdeteksi — selesaikan di halaman TikTok dulu ya.", Toast.LENGTH_SHORT).show()
             }
           },
           onResumeAfterCaptcha = { viewModel.pauseOrResume() }
@@ -168,6 +113,54 @@ fun MainScreen(
         modifier = Modifier
           .fillMaxSize()
           .weight(1f)
+      )
+    }
+
+    // 2. Opaque OLED Pitch-Black Animated UI Layer (sits at zIndex 1f over hidden WebView,
+    //    and yields cleanly when WebView jumps to zIndex 10f for Login / CAPTCHA / Browser view)
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .zIndex(1f)
+        .background(OledBlack)
+    ) {
+      ClearTokHomeScreen(
+        state = state,
+        onSelectLoginMethod = { viewModel.startLogin(it) },
+        onEnterDemoMode = { viewModel.enterDemoMode() },
+        onStartScan = { viewModel.startScan() },
+        onStartDeleteAll = { viewModel.startDeleteAll() },
+        onPauseResume = { viewModel.pauseOrResume() },
+        onStopJob = { viewModel.stopActiveJob() },
+        onOpenBrowser = { viewModel.openLiveBrowser() },
+        onLogout = { viewModel.logout() },
+        onSelectPreset = { viewModel.applyPreset(it) },
+        onMinDelayChange = { viewModel.updateMinDelay(it) },
+        onMaxDelayChange = { viewModel.updateMaxDelay(it) },
+        onMaxSessionChange = { viewModel.updateMaxPerSession(it) },
+        onToggleCooldown = { viewModel.toggleCooldown(it) },
+        onToggleDryRun = { viewModel.toggleDryRun(it) },
+        onClearLogs = { viewModel.clearLogs() },
+        onExportCsv = { deletedOnly ->
+          val count = viewModel.recordsForExport(deletedOnly).size
+          if (count == 0) {
+            Toast.makeText(context, "Belum ada data untuk di-export", Toast.LENGTH_SHORT).show()
+          } else {
+            pendingExportDeletedOnly = deletedOnly
+            val scope = if (deletedOnly) "cleaned" else "all"
+            csvLauncher.launch("tiktok-reposts-$scope-${SweepLogic.exportFileStamp()}.csv")
+          }
+        },
+        onExportJson = { deletedOnly ->
+          val count = viewModel.recordsForExport(deletedOnly).size
+          if (count == 0) {
+            Toast.makeText(context, "Belum ada data untuk di-export", Toast.LENGTH_SHORT).show()
+          } else {
+            pendingExportDeletedOnly = deletedOnly
+            val scope = if (deletedOnly) "cleaned" else "all"
+            jsonLauncher.launch("tiktok-reposts-$scope-${SweepLogic.exportFileStamp()}.json")
+          }
+        }
       )
     }
   }

@@ -27,9 +27,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Owns the persistent TikTok WebView instance, configures Desktop Chrome UA + Client Hints
- * (so QR Login renders cleanly without redirecting to email/password), injects TikTokScripts,
- * and bridges live scan & countdown telemetry back into SweepSessionStore.
+ * Persistent full-viewport TikTok WebView controller.
+ * IMPORTANT: Always mounted at full screen size (never 1dp!) behind the Compose UI
+ * so TikTok's Desktop Reposts grid renders real cards, thumbnails, and scrolls reliably!
  */
 class TikTokWebViewController(context: Context) {
 
@@ -68,14 +68,10 @@ class TikTokWebViewController(context: Context) {
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
           val url = request?.url?.toString() ?: return false
-          // Block intent:// deep links so TikTok doesn't kick us out of the embedded login flow
           if (!(url.startsWith("https://") || url.startsWith("http://"))) {
             return true
           }
-          // If user chose QR login and TikTok tries to redirect away to mobile /m.tiktok.com, rewrite to desktop www
-          if (url.startsWith("https://m.tiktok.com") &&
-            SweepSessionStore.state.value.activeLoginMethod == LoginMethod.QR_CODE
-          ) {
+          if (url.startsWith("https://m.tiktok.com")) {
             view?.loadUrl(
               url.replace("https://m.tiktok.com", "https://www.tiktok.com"),
               TikTokSessionHelper.DESKTOP_HEADERS
@@ -99,12 +95,14 @@ class TikTokWebViewController(context: Context) {
               SweepSessionStore.state.value.activeLoginMethod == LoginMethod.QR_CODE
             ) {
               webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_QR_JS, null)
+            } else {
+              webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_VIEWPORT_JS, null)
             }
             injectBootstrapScript()
             checkCookiesForAutoLogin(url)
             if (pendingScanAfterNav && !TikTokSessionHelper.isLoginUrl(url)) {
               pendingScanAfterNav = false
-              mainHandler.postDelayed({ executeStartScanJs() }, 1200L)
+              mainHandler.postDelayed({ executeStartScanJs() }, 1600L)
             }
           }
         }
@@ -125,20 +123,15 @@ class TikTokWebViewController(context: Context) {
     }
   }
 
-  /**
-   * Manual "Sudah Login? Lanjut" verification trigger in case TikTok SPA finished
-   * login without triggering a full page reload.
-   */
   fun verifyLoginManually(): Boolean {
     val hasCookie = TikTokSessionHelper.hasStoredTikTokSession()
     if (hasCookie) {
       stopLoginCookiePolling()
       SweepSessionStore.onAuthenticated(
-        username = SweepSessionStore.state.value.account?.username ?: "akun_tiktok"
+        username = SweepSessionStore.state.value.account?.username ?: "tiktok_user"
       )
       mainHandler.post {
-        webView.setInitialScale(0)
-        injectBootstrapScript()
+        webView.loadUrl("https://www.tiktok.com/", TikTokSessionHelper.DESKTOP_HEADERS)
       }
       return true
     }
@@ -148,14 +141,13 @@ class TikTokWebViewController(context: Context) {
 
   fun openLiveTikTokHome() {
     val handle = SweepSessionStore.state.value.account?.username
-    val target = if (!handle.isNullOrBlank() && handle != "akun_tiktok") {
+    val target = if (!handle.isNullOrBlank() && handle != "tiktok_user") {
       "https://www.tiktok.com/@$handle"
     } else {
       "https://www.tiktok.com/"
     }
-    SweepSessionStore.setWebViewVisible(true, "Browser TikTok")
+    SweepSessionStore.setWebViewVisible(true, "tiktok.com")
     mainHandler.post {
-      webView.setInitialScale(0)
       val current = webView.url ?: ""
       if (!TikTokSessionHelper.isTikTokDomain(current) || TikTokSessionHelper.isLoginUrl(current)) {
         webView.loadUrl(target, TikTokSessionHelper.DESKTOP_HEADERS)
@@ -173,23 +165,30 @@ class TikTokWebViewController(context: Context) {
   }
 
   fun startScan() {
-    SweepSessionStore.prepareNewScan()
-    SweepSessionStore.addLog(LogLevel.SCAN, "Memulai pemindaian tab Repost di akun TikTok kamu...")
+    SweepSessionStore.setMode(EngineMode.CHECKING_LOGIN, "Checking login...")
+    SweepSessionStore.addLog(LogLevel.INFO, "Memeriksa sesi login TikTok...")
     mainHandler.post {
-      webView.setInitialScale(0)
+      if (!TikTokSessionHelper.hasStoredTikTokSession()) {
+        SweepSessionStore.setMode(EngineMode.IDLE, "Ready to scan")
+        SweepSessionStore.addLog(LogLevel.WARN, "Sesi login TikTok tidak ditemukan. Silakan Connect ulang.")
+        return@post
+      }
+      SweepSessionStore.prepareNewScan()
       val currentUrl = webView.url ?: ""
       val handle = SweepSessionStore.state.value.account?.username
+      val targetProfile = if (!handle.isNullOrBlank() && handle != "tiktok_user") {
+        "https://www.tiktok.com/@$handle"
+      } else {
+        "https://www.tiktok.com/"
+      }
+
       if (!TikTokSessionHelper.isTikTokDomain(currentUrl) || TikTokSessionHelper.isLoginUrl(currentUrl)) {
         pendingScanAfterNav = true
-        val target = if (!handle.isNullOrBlank() && handle != "akun_tiktok") {
-          "https://www.tiktok.com/@$handle"
-        } else {
-          "https://www.tiktok.com/"
-        }
-        webView.loadUrl(target, TikTokSessionHelper.DESKTOP_HEADERS)
+        webView.loadUrl(targetProfile, TikTokSessionHelper.DESKTOP_HEADERS)
       } else {
+        webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_VIEWPORT_JS, null)
         injectBootstrapScript()
-        mainHandler.postDelayed({ executeStartScanJs() }, 300L)
+        mainHandler.postDelayed({ executeStartScanJs() }, 500L)
       }
     }
   }
@@ -203,17 +202,10 @@ class TikTokWebViewController(context: Context) {
 
   fun startDeleteAll(settings: SweepSettings) {
     SweepSessionStore.resetDryRunItems()
-    SweepSessionStore.setMode(
-      EngineMode.DELETING,
-      if (settings.dryRun) "Memulai simulasi hapus repost..." else "Memulai hapus semua repost..."
-    )
+    SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left")
     SweepSessionStore.addLog(
       LogLevel.INFO,
-      if (settings.dryRun) {
-        "[Mode Simulasi] Memproses repost tanpa menghapus sungguhan."
-      } else {
-        "Memulai Delete All Repost (jeda ${settings.minDelaySec}–${settings.maxDelaySec}d)."
-      }
+      if (settings.dryRun) "[Simulasi] Memulai hapus repost..." else "Memulai hapus repost (jeda ${settings.minDelaySec}–${settings.maxDelaySec}d)..."
     )
 
     val cfgJson = JSONObject()
@@ -228,19 +220,20 @@ class TikTokWebViewController(context: Context) {
 
     val escaped = JSONObject.quote(cfgJson)
     mainHandler.post {
+      webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_VIEWPORT_JS, null)
       injectBootstrapScript()
       mainHandler.postDelayed({
         webView.evaluateJavascript(
           "if(window.__RS_ENGINE__){ window.__RS_ENGINE__.startDelete($escaped); }",
           null
         )
-      }, 300L)
+      }, 450L)
     }
   }
 
   fun pause() {
-    SweepSessionStore.setMode(EngineMode.PAUSED, "Dijeda oleh user")
-    SweepSessionStore.addLog(LogLevel.WARN, "Penghapusan dijeda.")
+    SweepSessionStore.setMode(EngineMode.PAUSED, "Paused")
+    SweepSessionStore.addLog(LogLevel.WARN, "Proses dijeda.")
     mainHandler.post {
       webView.evaluateJavascript("if(window.__RS_ENGINE__){ window.__RS_ENGINE__.pause(); }", null)
     }
@@ -248,7 +241,7 @@ class TikTokWebViewController(context: Context) {
 
   fun resume() {
     SweepSessionStore.setWebViewVisible(false)
-    SweepSessionStore.setMode(EngineMode.DELETING, "Melanjutkan penghapusan...", safetyAlert = null)
+    SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left", safetyAlert = null)
     SweepSessionStore.addLog(LogLevel.INFO, "Melanjutkan proses hapus repost...")
     mainHandler.post {
       webView.evaluateJavascript("if(window.__RS_ENGINE__){ window.__RS_ENGINE__.resume(); }", null)
@@ -292,16 +285,15 @@ class TikTokWebViewController(context: Context) {
     val curAuth = SweepSessionStore.state.value.authState
     if (curAuth != AuthState.LOGGING_IN) return
 
-    // TikTok ONLY sets sessionid / sid_tt / uid_tt cookies AFTER login & any 2FA succeeds!
     val hasCookie = TikTokSessionHelper.hasStoredTikTokSession()
     if (hasCookie) {
       stopLoginCookiePolling()
       SweepSessionStore.onAuthenticated(
-        username = SweepSessionStore.state.value.account?.username ?: "akun_tiktok"
+        username = SweepSessionStore.state.value.account?.username ?: "tiktok_user"
       )
       mainHandler.post {
         webView.setInitialScale(0)
-        // Navigate to tiktok.com home to capture exact @username from hydration JSON
+        // Load tiktok.com so /passport/web/account/info/ captures real @username & avatar right away!
         if (TikTokSessionHelper.isLoginUrl(url)) {
           webView.loadUrl("https://www.tiktok.com/", TikTokSessionHelper.DESKTOP_HEADERS)
         } else {
@@ -374,6 +366,8 @@ class TikTokWebViewController(context: Context) {
                 author = o.optString("author", ""),
                 description = o.optString("description", ""),
                 views = o.optString("views", ""),
+                thumbnailUrl = o.optString("thumbnailUrl", ""),
+                year = o.optString("year", "2026"),
                 url = o.optString("url", ""),
                 status = RepostStatus.QUEUED,
                 scannedAtIso = o.optString("scannedAtIso", SweepLogic.currentIsoUtc())
@@ -396,8 +390,13 @@ class TikTokWebViewController(context: Context) {
       SweepSessionStore.completeScan(stoppedEarly)
       SweepSessionStore.addLog(
         if (stoppedEarly) LogLevel.WARN else LogLevel.SUCCESS,
-        if (stoppedEarly) "Scan dihentikan ($total repost)." else "Scan selesai! Total ditemukan $total repost."
+        if (stoppedEarly) "Scan dihentikan ($total repost)." else "Scan selesai — ditemukan $total repost."
       )
+    }
+
+    @JavascriptInterface
+    fun onActiveRemoving(id: String, author: String) {
+      SweepSessionStore.setActiveRemoving(id, author)
     }
 
     @JavascriptInterface
@@ -410,9 +409,9 @@ class TikTokWebViewController(context: Context) {
       SweepSessionStore.markItemResult(id, author, st, note)
       val lbl = author.ifEmpty { "video #$id" }
       when (st) {
-        RepostStatus.DELETED -> SweepSessionStore.addLog(LogLevel.SUCCESS, "Berhasil hapus repost $lbl.")
-        RepostStatus.DRY_RUN -> SweepSessionStore.addLog(LogLevel.SUCCESS, "[Simulasi] Hapus $lbl.")
-        RepostStatus.FAILED -> SweepSessionStore.addLog(LogLevel.WARN, "Dilewati $lbl: $note")
+        RepostStatus.DELETED -> SweepSessionStore.addLog(LogLevel.SUCCESS, "Hapus repost @$lbl.")
+        RepostStatus.DRY_RUN -> SweepSessionStore.addLog(LogLevel.SUCCESS, "[Simulasi] Hapus @$lbl.")
+        RepostStatus.FAILED -> SweepSessionStore.addLog(LogLevel.WARN, "Lewati @$lbl: $note")
         RepostStatus.QUEUED -> Unit
       }
     }
@@ -427,12 +426,12 @@ class TikTokWebViewController(context: Context) {
       val alertType = if (type == "rate_limit") SafetyAlertType.RATE_LIMIT else SafetyAlertType.CAPTCHA
       SweepSessionStore.setMode(
         EngineMode.CAPTCHA_PAUSED,
-        actionText = if (alertType == SafetyAlertType.CAPTCHA) "Selesaikan CAPTCHA di browser" else "Dijeda: rate limit",
+        actionText = if (alertType == SafetyAlertType.CAPTCHA) "Verification needed" else "Rate limit paused",
         safetyAlert = SafetyAlert(alertType, message)
       )
       SweepSessionStore.addLog(LogLevel.WARN, message)
       if (alertType == SafetyAlertType.CAPTCHA) {
-        SweepSessionStore.setWebViewVisible(true, "Verifikasi Keamanan TikTok")
+        SweepSessionStore.setWebViewVisible(true, "tiktok.com")
       }
     }
 
@@ -442,7 +441,7 @@ class TikTokWebViewController(context: Context) {
       val st = SweepSessionStore.state.value.stats
       SweepSessionStore.addLog(
         if (stoppedByUser) LogLevel.WARN else LogLevel.SUCCESS,
-        "Proses selesai — Terhapus: ${st.deleted}, Tersisa: ${st.remaining}, Gagal: ${st.failed}."
+        "Selesai — Terhapus: ${st.deleted}, Tersisa: ${st.remaining}, Gagal: ${st.failed}."
       )
     }
 
@@ -452,7 +451,7 @@ class TikTokWebViewController(context: Context) {
         pendingScanAfterNav = true
         return
       }
-      SweepSessionStore.setMode(EngineMode.IDLE, "Perlu perhatian: $message")
+      SweepSessionStore.setMode(EngineMode.IDLE, "Perlu cek browser")
       SweepSessionStore.addLog(LogLevel.ERROR, "[$phase] $message")
     }
 

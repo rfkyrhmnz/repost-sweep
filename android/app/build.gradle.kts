@@ -36,8 +36,8 @@ android {
     applicationId = "com.repostsweep.app"
     minSdk = 24
     targetSdk = 35
-    versionCode = 4
-    versionName = "2.1.0"
+    versionCode = 5
+    versionName = "3.0.0"
   }
 
   signingConfigs {
@@ -108,6 +108,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.material.icons)
+  implementation(libs.coil.compose)
   debugImplementation(libs.androidx.compose.ui.tooling)
 
   // Local unit tests

@@ -22,12 +22,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Reactive state store for RepostSweep v2.0 (Settings persistence, scanned reposts,
- * real-time deletion countdown state, and logs).
+ * Process-wide reactive state store for RepostSweep v3.0.
  */
 object SweepSessionStore {
 
-  private const val PREFS_NAME = "repost_sweep_v2_prefs"
+  private const val PREFS_NAME = "repost_sweep_v3_prefs"
   private const val KEY_MIN_DELAY = "min_delay_sec"
   private const val KEY_MAX_DELAY = "max_delay_sec"
   private const val KEY_COOLDOWN_ENABLED = "cooldown_enabled"
@@ -37,6 +36,8 @@ object SweepSessionStore {
   private const val KEY_DRY_RUN = "dry_run"
   private const val KEY_USERNAME = "saved_username"
   private const val KEY_NICKNAME = "saved_nickname"
+  private const val KEY_AVATAR = "saved_avatar"
+  private const val KEY_TOTAL_CLEANED = "total_cleaned_all_time"
   private const val KEY_ITEMS_JSON = "saved_items_json"
   private const val MAX_LOG_ENTRIES = 250
 
@@ -45,39 +46,45 @@ object SweepSessionStore {
   val state: StateFlow<SweepUiState> = _state.asStateFlow()
 
   fun init(context: Context, hasActiveCookieSession: Boolean) {
-    if (prefs == null) {
-      val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-      prefs = p
+    if (prefs != null) return
+    val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs = p
 
-      val loadedSettings = SweepSettings(
-        minDelaySec = p.getFloat(KEY_MIN_DELAY, 2.5f),
-        maxDelaySec = p.getFloat(KEY_MAX_DELAY, 4.5f),
-        cooldownEnabled = p.getBoolean(KEY_COOLDOWN_ENABLED, true),
-        cooldownEvery = p.getInt(KEY_COOLDOWN_EVERY, 25),
-        cooldownSec = p.getInt(KEY_COOLDOWN_SEC, 12),
-        maxPerSession = p.getInt(KEY_MAX_PER_SESSION, 0),
-        dryRun = p.getBoolean(KEY_DRY_RUN, false)
+    val loadedSettings = SweepSettings(
+      minDelaySec = p.getFloat(KEY_MIN_DELAY, 2.5f),
+      maxDelaySec = p.getFloat(KEY_MAX_DELAY, 4.5f),
+      cooldownEnabled = p.getBoolean(KEY_COOLDOWN_ENABLED, true),
+      cooldownEvery = p.getInt(KEY_COOLDOWN_EVERY, 25),
+      cooldownSec = p.getInt(KEY_COOLDOWN_SEC, 12),
+      maxPerSession = p.getInt(KEY_MAX_PER_SESSION, 0),
+      dryRun = p.getBoolean(KEY_DRY_RUN, false)
+    )
+
+    val savedUsername = p.getString(KEY_USERNAME, null)
+    val savedNickname = p.getString(KEY_NICKNAME, "") ?: ""
+    val savedAvatar = p.getString(KEY_AVATAR, null)
+    val totalCleaned = p.getInt(KEY_TOTAL_CLEANED, 0)
+    val loadedItems = if (hasActiveCookieSession) loadItemsFromPrefs(p) else emptyList()
+
+    _state.update { cur ->
+      val baseStats = recomputeStats(
+        cur.stats.copy(totalCleanedAllTime = totalCleaned),
+        loadedItems
       )
-
-      val savedUsername = p.getString(KEY_USERNAME, null)
-      val savedNickname = p.getString(KEY_NICKNAME, "") ?: ""
-      val loadedItems = if (hasActiveCookieSession) loadItemsFromPrefs(p) else emptyList()
-
-      _state.update { cur ->
-        cur.copy(
-          authState = if (hasActiveCookieSession) AuthState.LOGGED_IN else AuthState.LOGGED_OUT,
-          account = if (hasActiveCookieSession) {
-            TikTokAccount(
-              username = savedUsername ?: "akun_tiktok",
-              nickname = savedNickname
-            )
-          } else null,
-          settings = loadedSettings,
-          items = loadedItems,
-          hasCompletedScan = loadedItems.isNotEmpty(),
-          stats = recomputeStats(cur.stats, loadedItems)
-        )
-      }
+      cur.copy(
+        authState = if (hasActiveCookieSession) AuthState.LOGGED_IN else AuthState.GUEST,
+        account = if (hasActiveCookieSession) {
+          TikTokAccount(
+            username = savedUsername ?: "tiktok_user",
+            nickname = savedNickname,
+            avatarUrl = savedAvatar
+          )
+        } else null,
+        settings = loadedSettings,
+        items = loadedItems,
+        hasCompletedScan = loadedItems.isNotEmpty(),
+        stats = baseStats
+      )
     }
   }
 
@@ -87,12 +94,12 @@ object SweepSessionStore {
         authState = AuthState.LOGGING_IN,
         activeLoginMethod = method,
         webViewVisible = true,
-        webViewTitle = method.title,
+        webViewTitle = "tiktok.com",
         webViewUrl = method.url,
         webViewLoading = true
       )
     }
-    addLog(LogLevel.INFO, "Membuka ${method.title} (${method.url})...")
+    addLog(LogLevel.INFO, "Membuka ${method.title}...")
   }
 
   fun enterDemoMode() {
@@ -100,8 +107,8 @@ object SweepSessionStore {
       cur.copy(
         authState = AuthState.DEMO_MODE,
         account = TikTokAccount(
-          username = "demo_creator",
-          nickname = "Mode Demo (Simulasi)",
+          username = "demo_user",
+          nickname = "Guest Demo",
           isDemo = true
         ),
         webViewVisible = false,
@@ -109,46 +116,53 @@ object SweepSessionStore {
         mode = EngineMode.IDLE,
         safetyAlert = null,
         items = emptyList(),
-        stats = SweepStats(currentAction = "Tekan Scan Repost untuk simulasi 1.000 repost")
+        recentlyCleaned = emptyList(),
+        stats = SweepStats(
+          totalCleanedAllTime = cur.stats.totalCleanedAllTime,
+          currentAction = "Ready to scan"
+        )
       )
     }
-    addLog(LogLevel.INFO, "Masuk ke Mode Demo — coba alur Scan → Delete All (1.000 → 0) & Export.")
+    addLog(LogLevel.INFO, "Mode Demo aktif — tekan Scan for Reposts untuk melihat simulasi animasi.")
   }
 
   fun onAuthenticated(username: String, nickname: String = "", avatarUrl: String? = null) {
     val cleanUser = username.trim().removePrefix("@").ifEmpty {
-      _state.value.account?.username ?: "akun_tiktok"
+      _state.value.account?.username ?: "tiktok_user"
     }
+    val cleanAvatar = avatarUrl?.takeIf { it.startsWith("http") } ?: _state.value.account?.avatarUrl
+
     prefs?.edit()
       ?.putString(KEY_USERNAME, cleanUser)
       ?.putString(KEY_NICKNAME, nickname)
+      ?.apply { if (cleanAvatar != null) putString(KEY_AVATAR, cleanAvatar) }
       ?.apply()
 
-    val wasLoggingIn = _state.value.authState != AuthState.LOGGED_IN
+    val wasNotLoggedIn = _state.value.authState != AuthState.LOGGED_IN
     _state.update { cur ->
       cur.copy(
         authState = AuthState.LOGGED_IN,
         account = TikTokAccount(
           username = cleanUser,
           nickname = nickname.ifEmpty { cur.account?.nickname ?: "" },
-          avatarUrl = avatarUrl ?: cur.account?.avatarUrl,
+          avatarUrl = cleanAvatar,
           isDemo = false
         ),
-        webViewVisible = if (wasLoggingIn) false else cur.webViewVisible,
-        stats = if (wasLoggingIn) {
-          cur.stats.copy(currentAction = "Akun @$cleanUser terhubung — siap Scan Repost")
+        webViewVisible = if (wasNotLoggedIn) false else cur.webViewVisible,
+        stats = if (wasNotLoggedIn) {
+          cur.stats.copy(currentAction = "Ready to scan")
         } else cur.stats
       )
     }
-    if (wasLoggingIn) {
-      addLog(LogLevel.SUCCESS, "Berhasil login ke akun TikTok @$cleanUser.")
+    if (wasNotLoggedIn) {
+      addLog(LogLevel.SUCCESS, "Terhubung ke akun TikTok @$cleanUser.")
     }
   }
 
   fun setWebViewVisible(visible: Boolean, title: String? = null) {
     _state.update { cur ->
       val nextAuth = if (!visible && cur.authState == AuthState.LOGGING_IN) {
-        AuthState.LOGGED_OUT
+        AuthState.GUEST
       } else {
         cur.authState
       }
@@ -179,6 +193,17 @@ object SweepSessionStore {
     }
   }
 
+  fun setActiveRemoving(id: String?, label: String = "") {
+    _state.update { cur ->
+      cur.copy(
+        stats = cur.stats.copy(
+          activeRemovingId = id,
+          currentVideoLabel = label
+        )
+      )
+    }
+  }
+
   fun updateDelayCountdown(delayMs: Long, cooldownActive: Boolean) {
     _state.update { cur ->
       cur.copy(
@@ -198,7 +223,11 @@ object SweepSessionStore {
         hasCompletedScan = false,
         safetyAlert = null,
         items = emptyList(),
-        stats = SweepStats(currentAction = "Memindai daftar repost kamu...")
+        recentlyCleaned = emptyList(),
+        stats = SweepStats(
+          totalCleanedAllTime = cur.stats.totalCleanedAllTime,
+          currentAction = "Scanning reposts..."
+        )
       )
     }
   }
@@ -209,8 +238,19 @@ object SweepSessionStore {
       val map = LinkedHashMap<String, RepostRecord>(cur.items.size + batch.size)
       cur.items.forEach { map[it.id] = it }
       batch.forEach { item ->
-        if (!map.containsKey(item.id)) {
+        val existing = map[item.id]
+        if (existing == null) {
           map[item.id] = item
+        } else {
+          // Enrich missing thumbnail / description / year
+          map[item.id] = existing.copy(
+            author = existing.author.ifEmpty { item.author },
+            description = existing.description.ifEmpty { item.description },
+            thumbnailUrl = existing.thumbnailUrl.ifEmpty { item.thumbnailUrl },
+            year = existing.year.ifEmpty { item.year },
+            views = existing.views.ifEmpty { item.views },
+            url = existing.url.ifEmpty { item.url }
+          )
         }
       }
       val merged = map.values.toList()
@@ -218,7 +258,7 @@ object SweepSessionStore {
       cur.copy(
         items = merged,
         stats = recomputeStats(
-          cur.stats.copy(currentAction = "Terdeteksi ${merged.size} repost..."),
+          cur.stats.copy(currentAction = "Reposts Found"),
           merged
         )
       )
@@ -229,9 +269,9 @@ object SweepSessionStore {
     _state.update { cur ->
       val total = cur.items.size
       val action = when {
-        stoppedEarly -> "Scan dihentikan ($total repost terdeteksi)"
-        total == 0 -> "Tab Repost kamu sudah bersih (0 repost)"
-        else -> "Scan selesai — ditemukan $total repost"
+        stoppedEarly -> "Scan stopped ($total found)"
+        total == 0 -> "No reposts found"
+        else -> "Reposts Found"
       }
       cur.copy(
         mode = EngineMode.IDLE,
@@ -265,58 +305,74 @@ object SweepSessionStore {
       if (idx < 0) {
         idx = list.indexOfFirst { it.status == RepostStatus.QUEUED }
       }
-      val label = author.ifEmpty {
-        if (idx >= 0 && list[idx].author.isNotEmpty()) list[idx].author else "Video #$id"
-      }
 
+      val updatedRecord: RepostRecord
       if (idx >= 0) {
         val old = list[idx]
-        list[idx] = old.copy(
+        updatedRecord = old.copy(
           author = author.ifEmpty { old.author },
           status = status,
           deletedAtIso = if (status == RepostStatus.DELETED || status == RepostStatus.DRY_RUN) nowIso else null,
           errorNote = errorNote
         )
+        list[idx] = updatedRecord
       } else {
-        list.add(
-          RepostRecord(
-            id = id,
-            author = author,
-            description = "Video repost",
-            status = status,
-            scannedAtIso = nowIso,
-            deletedAtIso = if (status == RepostStatus.DELETED || status == RepostStatus.DRY_RUN) nowIso else null,
-            errorNote = errorNote
-          )
+        updatedRecord = RepostRecord(
+          id = id,
+          author = author,
+          description = "Video repost",
+          year = "2026",
+          status = status,
+          scannedAtIso = nowIso,
+          deletedAtIso = if (status == RepostStatus.DELETED || status == RepostStatus.DRY_RUN) nowIso else null,
+          errorNote = errorNote
         )
+        list.add(updatedRecord)
+      }
+
+      val nextTotalCleaned = if (status == RepostStatus.DELETED) {
+        val v = cur.stats.totalCleanedAllTime + 1
+        prefs?.edit()?.putInt(KEY_TOTAL_CLEANED, v)?.apply()
+        v
+      } else {
+        cur.stats.totalCleanedAllTime
+      }
+
+      val nextRecent = if (status == RepostStatus.DELETED || status == RepostStatus.DRY_RUN) {
+        (listOf(updatedRecord) + cur.recentlyCleaned.filterNot { it.id == updatedRecord.id }).take(30)
+      } else {
+        cur.recentlyCleaned
       }
 
       if (cur.authState != AuthState.DEMO_MODE) saveItemsToPrefs(list)
       val nextStats = recomputeStats(
         cur.stats.copy(
-          currentVideoLabel = label,
-          currentAction = when (status) {
-            RepostStatus.DELETED -> "Menghapus repost $label"
-            RepostStatus.DRY_RUN -> "Simulasi hapus $label"
-            RepostStatus.FAILED -> "Dilewati: $label"
-            RepostStatus.QUEUED -> cur.stats.currentAction
-          }
+          totalCleanedAllTime = nextTotalCleaned,
+          activeRemovingId = null,
+          currentVideoLabel = updatedRecord.author.ifEmpty { updatedRecord.id },
+          currentAction = "Reposts Left"
         ),
         list
       )
-      cur.copy(items = list, stats = nextStats)
+      cur.copy(
+        items = list,
+        recentlyCleaned = nextRecent,
+        stats = nextStats
+      )
     }
   }
 
   fun finishDeletion(stoppedByUser: Boolean) {
     _state.update { cur ->
-      val nextStats = recomputeStats(cur.stats.copy(currentDelayMs = 0L, cooldownActive = false), cur.items)
+      val nextStats = recomputeStats(
+        cur.stats.copy(currentDelayMs = 0L, cooldownActive = false, activeRemovingId = null),
+        cur.items
+      )
       val allDone = !stoppedByUser && nextStats.remaining == 0 && nextStats.totalScanned > 0
-      val doneCount = if (cur.settings.dryRun) nextStats.dryRunCount else nextStats.deleted
       val msg = when {
-        allDone -> "Selesai! Semua $doneCount repost telah dibersihkan."
-        stoppedByUser -> "Proses dihentikan. Terhapus: $doneCount, Tersisa: ${nextStats.remaining}."
-        else -> "Selesai diproses. Terhapus: $doneCount, Gagal/Lewat: ${nextStats.failed}."
+        allDone -> "All Reposts Cleared!"
+        stoppedByUser -> "Stopped (${nextStats.remaining} left)"
+        else -> "Finished (${nextStats.remaining} left)"
       }
       cur.copy(
         mode = if (allDone) EngineMode.COMPLETED else EngineMode.IDLE,
@@ -363,13 +419,15 @@ object SweepSessionStore {
     prefs?.edit()
       ?.remove(KEY_USERNAME)
       ?.remove(KEY_NICKNAME)
+      ?.remove(KEY_AVATAR)
       ?.remove(KEY_ITEMS_JSON)
       ?.apply()
 
     _state.update { cur ->
       SweepUiState(
-        authState = AuthState.LOGGED_OUT,
-        settings = cur.settings
+        authState = AuthState.GUEST,
+        settings = cur.settings,
+        stats = SweepStats(totalCleanedAllTime = cur.stats.totalCleanedAllTime)
       )
     }
   }
@@ -410,6 +468,8 @@ object SweepSessionStore {
           .put("author", r.author)
           .put("description", r.description)
           .put("views", r.views)
+          .put("thumbnailUrl", r.thumbnailUrl)
+          .put("year", r.year)
           .put("url", r.url)
           .put("status", r.status.name)
           .put("scannedAtIso", r.scannedAtIso)
@@ -436,6 +496,8 @@ object SweepSessionStore {
               author = o.optString("author", ""),
               description = o.optString("description", ""),
               views = o.optString("views", ""),
+              thumbnailUrl = o.optString("thumbnailUrl", ""),
+              year = o.optString("year", ""),
               url = o.optString("url", ""),
               status = st,
               scannedAtIso = o.optString("scannedAtIso", ""),
