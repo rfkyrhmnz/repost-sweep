@@ -557,7 +557,7 @@ object SweepSessionStore {
 
   private fun saveItemsToPrefs(items: List<RepostRecord>) {
     val arr = JSONArray()
-    items.take(2000).forEach { r ->
+    items.forEach { r ->
       arr.put(
         JSONObject()
           .put("id", r.id)
