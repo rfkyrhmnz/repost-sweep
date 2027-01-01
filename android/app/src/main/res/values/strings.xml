@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RepostSweep</string>
+    <string name="accessibility_service_label">RepostSweep — TikTok Repost Cleaner</string>
+    <string name="accessibility_service_description">Membantu memindai dan menghapus daftar repost di aplikasi TikTok kamu secara otomatis dengan jeda aman anti-limit, panel kontrol melayang, dan auto-pause jika verifikasi muncul. 100% lokal tanpa menyimpan password.</string>
+</resources>

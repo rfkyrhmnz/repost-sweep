@@ -1,0 +1,10 @@
+{
+  "name": "tiktok-repost-cleaner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RepostSweep — Chrome Extension (Manifest V3 Side Panel) untuk scan dan hapus semua repost TikTok dengan aman.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
