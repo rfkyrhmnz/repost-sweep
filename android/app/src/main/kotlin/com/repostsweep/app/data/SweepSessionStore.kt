@@ -458,11 +458,11 @@ object SweepSessionStore {
         cur.stats.copy(currentDelayMs = 0L, cooldownActive = false, activeRemovingId = null),
         reconciledItems
       )
-      val allDone = !stoppedByUser && (nextStats.remaining == 0 || reachedEnd) && nextStats.failed == 0
+      val allDone = !stoppedByUser && reachedEnd && nextStats.failed == 0
       val msg = when {
         allDone -> "Semua repost sudah bersih! (0 tersisa)"
         stoppedByUser -> "Dihentikan (${nextStats.remaining} tersisa)"
-        else -> "Selesai (${nextStats.remaining} tersisa)"
+        else -> "Selesai — ${nextStats.remaining} tersisa (${nextStats.failed} gagal)"
       }
       cur.copy(
         mode = if (allDone) EngineMode.COMPLETED else EngineMode.IDLE,

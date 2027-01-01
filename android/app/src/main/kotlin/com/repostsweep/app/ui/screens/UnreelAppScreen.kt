@@ -126,9 +126,7 @@ fun UnreelAppScreen(
   onOpenBrowser: () -> Unit,
   onLogout: () -> Unit,
   onDismissCleanAlert: () -> Unit,
-  onClearLogs: () -> Unit,
-  onExportCsv: (Boolean) -> Unit,
-  onExportJson: (Boolean) -> Unit
+  onClearLogs: () -> Unit
 ) {
   var selectedTab by remember { mutableStateOf(UnreelTab.HOME) }
   var showConnectSheet by remember { mutableStateOf(false) }
@@ -199,9 +197,7 @@ fun UnreelAppScreen(
               onDeleteSelected = { ids ->
                 selectedTab = UnreelTab.HOME
                 onStartDeleteAll(ids)
-              },
-              onExportCsv = onExportCsv,
-              onExportJson = onExportJson
+              }
             )
 
             UnreelTab.ACCOUNT -> AkunScreen(
@@ -732,9 +728,7 @@ private fun DaftarRepostScreen(
   deselectedIds: Set<String>,
   onToggleSelect: (String) -> Unit,
   onToggleAll: (Boolean) -> Unit,
-  onDeleteSelected: (List<String>) -> Unit,
-  onExportCsv: (Boolean) -> Unit,
-  onExportJson: (Boolean) -> Unit
+  onDeleteSelected: (List<String>) -> Unit
 ) {
   var query by remember { mutableStateOf("") }
   var filterIdx by remember { mutableIntStateOf(0) } // 0=Semua, 1=Tersisa, 2=Terhapus, 3=Gagal
@@ -926,7 +920,7 @@ private fun DaftarRepostScreen(
       }
     }
 
-    // Bottom Delete Selected CTA + Ekspor CSV / JSON Pills (EXACT match to mockup!)
+    // Bottom Delete Selected CTA
     if (selectedQueuedIds.isNotEmpty()) {
       VioletPillButton(
         text = "Hapus ${formatCountDisplay(selectedQueuedIds.size)} repost",
@@ -935,22 +929,6 @@ private fun DaftarRepostScreen(
           val arg = if (allQueuedSelected) emptyList() else selectedQueuedIds
           onDeleteSelected(arg)
         }
-      )
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-      DarkGlassPillButton(
-        text = "Ekspor CSV",
-        onClick = { onExportCsv(filterIdx == 2) },
-        modifier = Modifier.weight(1f)
-      )
-      DarkGlassPillButton(
-        text = "Ekspor JSON",
-        onClick = { onExportJson(filterIdx == 2) },
-        modifier = Modifier.weight(1f)
       )
     }
   }
@@ -1242,7 +1220,7 @@ private fun AkunScreen(
         )
       }
 
-      AboutKeyValueRow("Versi", "6.0.0")
+      AboutKeyValueRow("Versi", "1.0-trial")
       HorizontalDivider(color = GlassBorder)
       AboutKeyValueRow("Developer", "zrfkyyy")
       HorizontalDivider(color = GlassBorder)

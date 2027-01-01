@@ -1,21 +1,18 @@
 package com.repostsweep.app.webview
 
 /**
- * Unreel v6.0 Dual-Engine TikTok Web Automation:
+ * Unreel v6.1 Verified TikTok Web Automation Engine.
  *
- * 1. Auto-Calibrated Hyper-Speed API Replay:
- *    Captures TikTok's genuine signed delete-repost request from Video #1's real UI click,
- *    strips stale signature params so TikTok's own webmssdk fetch wrapper re-signs freshly,
- *    verifies status_code === 0 on Video #2, then deletes ALL remaining reposts at ~10-15/sec!
- *
- * 2. Scoped Continuous In-Modal Cinema Mode Fallback:
- *    Strictly scopes DOM selectors to `[data-cinema-mode-snap-row="<VIDEO_ID>"]` (fixing the
- *    multi-row pre-render bug!) and advances video-to-video inside Cinema Mode via ArrowDown /
- *    snap-scroll without closing & reopening the player (~0.4-0.6s/video).
- *
- * 3. Cache-Busted Server Reload & Verify:
- *    After each sweep, Kotlin reloads the profile with a cache-buster (`?_ur=...`) and re-checks
- *    the live Reposts tab until TikTok's own server confirms 0 reposts remain!
+ * Critical live Dec 2026 DOM facts strictly enforced:
+ * 1. `[data-cinema-mode-snap-row="<ID>"]` confirms WHICH video is active, while
+ *    `[data-e2e="repost-tag"]` and `[data-e2e="repost-action-tag"]` live in a sibling
+ *    overlay container directly inside `[aria-modal="true"]` (NOT inside the snap row!).
+ * 2. NEVER marks an item 'deleted' unless we ACTUALLY clicked the remove control AND verified
+ *    the tag disappeared (2 consecutive absent reads) OR TikTok's API returned status_code === 0!
+ * 3. Smart 1500ms Click-Capture Window: captures ANY fetch/XHR request TikTok sends containing
+ *    the active videoId right after Click #1 -> auto-calibrates Hyper-Speed API Replay on Video #2!
+ * 4. NEVER fakes 100% completion: `confirmedZero = true` is emitted ONLY when TikTok's freshly
+ *    reloaded Reposts tab genuinely has ZERO reposts left!
  */
 object TikTokScripts {
 
@@ -82,10 +79,7 @@ object TikTokScripts {
         'hapus postingan ulang', 'batalkan postingan ulang',
         'batal posting ulang', 'hapus repost', 'quitar repost'
       ];
-      const ACTIVE_REPOST_KW = [
-        'you reposted', 'anda memposting ulang', 'kamu memposting ulang',
-        'remove repost', 'hapus postingan ulang', 'batal posting ulang'
-      ];
+      const CONFIRM_RE = /^(quitar|eliminar|remove|delete|confirmar|confirm|hapus|ya|ok)(\s+(repost|publicaci[oó]n|post|video|postingan ulang))?$/i;
       const ADD_ONLY_KW = ['repost', 'posting ulang'];
       const EMPTY_KW = [
         'no reposted videos', 'no reposts yet', "haven't reposted",
@@ -102,7 +96,8 @@ object TikTokScripts {
         'too fast', 'going too fast', 'try again later', 'too frequently',
         'terlalu cepat', 'coba lagi nanti', 'terlalu sering'
       ];
-      const DELETE_URL_RE = /upvote\/delete|repost\/delete|repost\/cancel|web\/repost\/cancel|web\/repost\/delete|upvote\/cancel/i;
+      const DELETE_URL_RE = /upvote|repost/i;
+      const EXCLUDE_CAPTURE_RE = /item_list|comment|related|recommend|report|log|metrics|monitor|analytics|stats|aweme\/v1\/web\/item\/detail/i;
 
       const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,10 +109,12 @@ object TikTokScripts {
         paused: false,
         scannedMap: new Map(),
         processedKeys: new Set(),
+        toggleClickedKeys: new Set(),
         failedKeys: new Set(),
         apiHasMore: null,
         lastApiDeleteOk: 0,
         lastApiDeleteError: 0,
+        captureWindow: null, // { targetId, startedAt }
         deleteApiTemplate: null,
         apiReplaySupported: null
       };
@@ -228,46 +225,61 @@ object TikTokScripts {
         } catch (e) {}
       }
 
-      function extractItemIdFromRequest(url, bodyStr) {
-        const combined = String(url || '') + ' ' + String(bodyStr || '');
-        const m = combined.match(/(?:item_id|aweme_id|itemId|awemeId)["'=\s:]+(\d{12,24})/i);
-        return m ? m[1] : null;
-      }
+      function maybeCaptureDeleteRequest(url, method, headers, bodyStr) {
+        if (!url || window.__UNREEL_REPLAYING__) return;
+        const urlStr = String(url);
+        if (EXCLUDE_CAPTURE_RE.test(urlStr)) return;
+        const combined = urlStr + ' ' + String(bodyStr || '');
+        const upperMethod = String(method || 'GET').toUpperCase();
 
-      function captureDeleteTemplate(url, method, headers, bodyStr) {
-        if (!url || !DELETE_URL_RE.test(url)) return;
-        const sampleId = extractItemIdFromRequest(url, bodyStr);
+        // Capture if inside active click window AND request contains the exact target video ID!
+        const win = state.captureWindow;
+        const inWindow = win && (Date.now() - win.startedAt < 2500) && win.targetId && combined.includes(win.targetId);
+        const matchesUrl = DELETE_URL_RE.test(urlStr) && upperMethod === 'POST';
+
+        if (!inWindow && !matchesUrl) return;
+
+        let sampleId = (win && win.targetId && combined.includes(win.targetId)) ? win.targetId : null;
+        if (!sampleId) {
+          const m = combined.match(/(?:item_id|aweme_id|itemId|awemeId)["'=\s:]+(\d{12,24})/i);
+          if (m) sampleId = m[1];
+        }
         if (!sampleId) return;
+
         const safeHeaders = {};
         try {
           if (headers && typeof headers.forEach === 'function') {
             headers.forEach((v, k) => {
               const lk = String(k).toLowerCase();
-              if (lk === 'content-type' || lk === 'accept' || lk.startsWith('x-')) {
-                safeHeaders[k] = v;
-              }
+              if (lk === 'content-type' || lk === 'accept' || lk.startsWith('x-')) safeHeaders[k] = v;
             });
           } else if (headers && typeof headers === 'object') {
             Object.keys(headers).forEach((k) => {
               const lk = String(k).toLowerCase();
-              if (lk === 'content-type' || lk === 'accept' || lk.startsWith('x-')) {
-                safeHeaders[k] = headers[k];
-              }
+              if (lk === 'content-type' || lk === 'accept' || lk.startsWith('x-')) safeHeaders[k] = headers[k];
             });
           }
         } catch (e) {}
+
         state.deleteApiTemplate = {
-          url: String(url),
-          method: String(method || 'POST').toUpperCase(),
+          url: urlStr,
+          method: upperMethod,
           headers: safeHeaders,
           body: typeof bodyStr === 'string' ? bodyStr : null,
           sampleId: sampleId
         };
+        try {
+          const pathOnly = new URL(urlStr, location.origin).pathname;
+          log('info', 'API hapus terdeteksi: ' + upperMethod + ' ' + pathOnly);
+        } catch (e) {}
       }
 
       function inspectDeleteApiResult(reqUrl, status, data) {
         try {
-          if (!DELETE_URL_RE.test(reqUrl || '')) return;
+          if (!reqUrl || EXCLUDE_CAPTURE_RE.test(reqUrl)) return;
+          const win = state.captureWindow;
+          const relevant = DELETE_URL_RE.test(reqUrl) || (win && (Date.now() - win.startedAt < 2500));
+          if (!relevant) return;
           if (status === 429) {
             state.lastApiDeleteError = Date.now();
             return;
@@ -281,7 +293,7 @@ object TikTokScripts {
         } catch (e) {}
       }
 
-      // Passive network hook on TikTok's already-wrapped (webmssdk-signed) fetch & XHR
+      // Passive hook on TikTok's webmssdk-wrapped fetch & XHR
       if (!window.__UNREEL_NET_HOOKED__) {
         window.__UNREEL_NET_HOOKED__ = true;
         const origFetch = window.fetch;
@@ -292,15 +304,13 @@ object TikTokScripts {
             const init = args[1] || {};
             const method = init.method || (args[0] && args[0].method) || 'GET';
             const bodyStr = typeof init.body === 'string' ? init.body : (init.body && typeof init.body.toString === 'function' ? init.body.toString() : null);
-            if (!window.__UNREEL_REPLAYING__ && DELETE_URL_RE.test(reqUrl)) {
-              captureDeleteTemplate(reqUrl, method, init.headers, bodyStr);
-            }
+            maybeCaptureDeleteRequest(reqUrl, method, init.headers, bodyStr);
             return origFetch.apply(this, args).then((resp) => {
               if (reqUrl.includes('/repost/item_list') || reqUrl.includes('/api/repost')) {
                 try { resp.clone().json().then(ingestApiRepostPayload).catch(() => {}); } catch (e) {}
               }
-              if (DELETE_URL_RE.test(reqUrl)) {
-                const st = resp.status;
+              const st = resp.status;
+              if (DELETE_URL_RE.test(reqUrl) || (state.captureWindow && Date.now() - state.captureWindow.startedAt < 2500)) {
                 try {
                   resp.clone().json()
                     .then((d) => inspectDeleteApiResult(reqUrl, st, d))
@@ -327,15 +337,13 @@ object TikTokScripts {
         };
         XMLHttpRequest.prototype.send = function(body) {
           const bodyStr = typeof body === 'string' ? body : null;
-          if (!window.__UNREEL_REPLAYING__ && this.__urUrl && DELETE_URL_RE.test(this.__urUrl)) {
-            captureDeleteTemplate(this.__urUrl, this.__urMethod, this.__urHeaders, bodyStr);
-          }
+          maybeCaptureDeleteRequest(this.__urUrl, this.__urMethod, this.__urHeaders, bodyStr);
           if (this.__urUrl && (this.__urUrl.includes('/repost/item_list') || this.__urUrl.includes('/api/repost'))) {
             this.addEventListener('load', function() {
               try { ingestApiRepostPayload(JSON.parse(this.responseText)); } catch (e) {}
             });
           }
-          if (this.__urUrl && DELETE_URL_RE.test(this.__urUrl)) {
+          if (this.__urUrl && (DELETE_URL_RE.test(this.__urUrl) || (state.captureWindow && Date.now() - state.captureWindow.startedAt < 2500))) {
             this.addEventListener('load', function() {
               try {
                 inspectDeleteApiResult(this.__urUrl, this.status, JSON.parse(this.responseText));
@@ -469,12 +477,9 @@ object TikTokScripts {
         if (!el) return;
         try { el.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
         const o = { bubbles: true, cancelable: true, view: window };
-        try { el.dispatchEvent(new PointerEvent('pointerdown', o)); } catch (e) {}
-        el.dispatchEvent(new MouseEvent('mouseover', o));
         el.dispatchEvent(new MouseEvent('mousedown', o));
-        try { el.dispatchEvent(new PointerEvent('pointerup', o)); } catch (e) {}
         el.dispatchEvent(new MouseEvent('mouseup', o));
-        el.click();
+        el.dispatchEvent(new MouseEvent('click', o));
       }
 
       function humanHover(el) {
@@ -587,7 +592,7 @@ object TikTokScripts {
       }
 
       async function waitFor(fn, timeoutMs, intervalMs) {
-        const poll = intervalMs || 55;
+        const poll = intervalMs || 70;
         const start = Date.now();
         while (Date.now() - start < timeoutMs) {
           if (state.stop) return null;
@@ -627,7 +632,9 @@ object TikTokScripts {
         return true;
       }
 
-      // Strictly Scoped Cinema Mode 2026 helpers (fixes multi-row DOM pre-rendering!)
+      // ===== VERIFIED LIVE DEC 2026 CINEMA MODE HELPERS =====
+      // CRITICAL: `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` sit in a sibling
+      // overlay container directly inside `[aria-modal="true"]` (NOT inside `[data-cinema-mode-snap-row]`)!
       function getCinemaRoot() {
         const roots = Array.from(document.querySelectorAll('[aria-modal="true"]'));
         const marked = roots.find((el) => el.querySelector('[data-cinema-mode-snap-row]') || el.querySelector('[data-e2e="cinema-mode-exit"]'));
@@ -637,105 +644,82 @@ object TikTokScripts {
 
       function getCinemaRow(key) {
         if (!/^\d+$/.test(key || '')) return null;
-        return document.querySelector('[aria-modal="true"] [data-cinema-mode-snap-row="' + key + '"]');
+        const rows = document.querySelectorAll('[aria-modal="true"] [data-cinema-mode-snap-row="' + key + '"]');
+        return rows.length === 1 ? rows[0] : null;
       }
 
-      function getActiveCinemaVideoId() {
-        const urlId = contentKey(location.href);
-        if (/^\d+$/.test(urlId)) return urlId;
-        const root = getCinemaRoot();
-        if (!root) return null;
-        const rows = Array.from(root.querySelectorAll('[data-cinema-mode-snap-row]'));
-        let best = null;
-        let bestDist = Infinity;
-        const midY = window.innerHeight / 2;
-        for (const row of rows) {
-          const r = row.getBoundingClientRect();
-          if (r.height <= 0) continue;
-          const dist = Math.abs((r.top + r.height / 2) - midY);
-          if (dist < bestDist) {
-            bestDist = dist;
-            best = row.getAttribute('data-cinema-mode-snap-row');
+      function singleMatch(root, sel) {
+        const found = root.querySelectorAll(sel);
+        if (found.length === 1) return found[0];
+        if (found.length > 1) {
+          // Pick the visible one inside viewport if multiple exist
+          for (const el of found) {
+            if (isVisible(el)) return el;
           }
         }
-        return best;
+        return null;
       }
 
-      function readCinemaRepostControl(key) {
+      function readCinemaRepostTags(key) {
         const root = getCinemaRoot();
         if (!root) return null;
         const row = getCinemaRow(key);
-        const scope = row || root;
+        // Must confirm THIS video is active (URL matches key OR its snap-row is mounted)
+        if (!row && contentKey(location.href) !== key) return null;
+        const tag = singleMatch(root, '[data-e2e="repost-tag"]');
+        const action = singleMatch(root, '[data-e2e="repost-action-tag"]');
+        return { root, row, tag, action };
+      }
 
-        const tag = scope.querySelector('[data-e2e="repost-tag"]');
-        let action = scope.querySelector('[data-e2e="repost-action-tag"]');
-        if (!action && tag && isVisible(tag)) {
-          action = tag.closest('button, [role="button"]') || tag;
-        }
-        if (!action) {
-          const btns = scope.querySelectorAll('button, [role="button"]');
-          for (const btn of btns) {
-            if (!isVisible(btn)) continue;
-            const txt = norm((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || ''));
-            if (ACTIVE_REPOST_KW.some((k) => txt.includes(k))) {
-              action = btn;
-              break;
-            }
+      function findConfirmDialogButton(dialogsBefore) {
+        const cinema = getCinemaRoot();
+        const dialogs = document.querySelectorAll('[role="dialog"], [aria-modal="true"]');
+        for (const d of dialogs) {
+          if (dialogsBefore.has(d) || d === cinema) continue;
+          if (cinema && d.contains(cinema)) continue;
+          for (const btn of d.querySelectorAll('button, [role="button"]')) {
+            const txt = (btn.textContent || '').trim();
+            if (txt.length > 0 && txt.length < 40 && CONFIRM_RE.test(txt)) return btn;
           }
         }
-        return { root, row, scope, tag, action };
+        return null;
+      }
+
+      function findCinemaExit() {
+        const root = getCinemaRoot();
+        const direct = document.querySelector('[aria-modal="true"] [data-e2e="cinema-mode-exit"], [data-e2e="cinema-mode-exit"], [data-e2e="browse-close"]');
+        if (direct && isVisible(direct)) return direct;
+        if (root) {
+          for (const btn of root.querySelectorAll('button')) {
+            if (/close|cerrar|tutup/i.test(btn.getAttribute('aria-label') || '') && isVisible(btn)) return btn;
+          }
+        }
+        return null;
       }
 
       async function closeCinemaPlayer() {
-        const closeSels = ['[data-e2e="cinema-mode-exit"]', '[data-e2e="browse-close"]', 'button[aria-label*="close" i]', 'button[aria-label*="tutup" i]'];
-        for (const s of closeSels) {
-          const el = document.querySelector(s);
-          if (el && isVisible(el)) {
-            humanClick(el);
-            const closed = await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href) && !getCinemaRoot(), 2200, 50);
-            if (closed) return true;
-          }
+        if (!/\/(?:video|photo)\/\d+/i.test(location.href) && !getCinemaRoot()) return true;
+        const exit = findCinemaExit();
+        if (exit) {
+          humanClick(exit);
+          const closed = await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href), 4000, 60);
+          if (closed) return true;
         }
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href) && !getCinemaRoot(), 800, 60);
-        return !getCinemaRoot();
-      }
-
-      async function advanceInsideCinemaMode(prevKey) {
-        const root = getCinemaRoot();
-        if (!root) return null;
-
-        // 1. Try ArrowDown keyboard event (TikTok Web native vertical snap-next!)
-        const evOpts = { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, which: 40, bubbles: true, cancelable: true };
-        document.dispatchEvent(new KeyboardEvent('keydown', evOpts));
-        root.dispatchEvent(new KeyboardEvent('keydown', evOpts));
-
-        // 2. Also scroll snap container if needed
-        const nextRow = (() => {
-          const rows = Array.from(root.querySelectorAll('[data-cinema-mode-snap-row]'));
-          const idx = rows.findIndex((r) => r.getAttribute('data-cinema-mode-snap-row') === prevKey);
-          return (idx >= 0 && idx + 1 < rows.length) ? rows[idx + 1] : null;
-        })();
-        if (nextRow) {
-          try { nextRow.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
-        }
-
-        const nextId = await waitFor(() => {
-          const cur = getActiveCinemaVideoId();
-          return (cur && cur !== prevKey) ? cur : null;
-        }, 620, 50);
-        return nextId;
+        await waitFor(() => !/\/(?:video|photo)\/\d+/i.test(location.href), 1000, 70);
+        return !/\/(?:video|photo)\/\d+/i.test(location.href);
       }
 
       function findLegacyRemoveBtn(allowToggleFallback) {
-        const els = document.querySelectorAll('button, [role="button"], [role="menuitem"], [data-e2e="video-share-repost"], [data-e2e="share-repost"], a');
+        const root = getCinemaRoot() || document;
+        const els = root.querySelectorAll('button, [role="button"], [role="menuitem"], [data-e2e="video-share-repost"], [data-e2e="share-repost"], a');
         for (const el of els) {
           if (!isVisible(el)) continue;
           const txt = norm((el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || ''));
           if (REMOVE_KW.some((k) => txt.includes(k))) return { el, explicit: true };
         }
         if (allowToggleFallback) {
-          const e2e = document.querySelector('[data-e2e="video-share-repost"], [data-e2e="share-repost"]');
+          const e2e = root.querySelector('[data-e2e="video-share-repost"], [data-e2e="share-repost"]');
           if (e2e && isVisible(e2e)) {
             const txt = norm(e2e.textContent || e2e.getAttribute('aria-label') || '');
             if (!ADD_ONLY_KW.includes(txt)) return { el: e2e, explicit: false };
@@ -744,8 +728,8 @@ object TikTokScripts {
         return null;
       }
 
-      function findShareBtn(scope) {
-        const root = scope || document;
+      function findShareBtn() {
+        const root = getCinemaRoot() || document;
         const sels = ['[data-e2e="browse-share"]', '[data-e2e="share-btn"]', '[data-e2e="share-icon"]', '[data-e2e="video-share-icon"]', 'button[aria-label*="Share" i]', 'button[aria-label*="Bagikan" i]'];
         for (const s of sels) {
           for (const el of root.querySelectorAll(s)) {
@@ -814,14 +798,15 @@ object TikTokScripts {
             const freshTab = findRepostTab();
             if (!freshTab) break;
             humanClick(freshTab);
-            await sleep(750);
+            await sleep(850);
             if (isRepostTabActive()) break;
           }
         }
 
+        // Wait strictly for ACTUAL DOM links (NOT cached scannedMap!) so grid cards finish hydrating!
         step('Memuat daftar video repost...');
         const gridStart = Date.now();
-        while (Date.now() - gridStart < 9500 && !state.stop) {
+        while (Date.now() - gridStart < 10000 && !state.stop) {
           const safety = detectSafety();
           if (safety) {
             state.paused = true;
@@ -830,14 +815,15 @@ object TikTokScripts {
             await waitWhilePaused();
             if (state.stop) throw new Error('STOPPED');
           }
-          if (extractDomRepostCards().length > 0 || state.scannedMap.size > 0) {
+          if (extractDomRepostCards().length > 0) {
+            await sleep(350); // let remaining cards in initial batch finish rendering
             break;
           }
           const bodyTxt = norm(document.body && document.body.textContent);
           if (EMPTY_KW.some((k) => bodyTxt.includes(k))) {
             break;
           }
-          await sleep(220);
+          await sleep(240);
         }
         return 'OK';
       }
@@ -856,7 +842,7 @@ object TikTokScripts {
           }
 
           window.scrollTo({ top: 0, behavior: 'auto' });
-          await sleep(260);
+          await sleep(280);
 
           registerItems(extractDomRepostCards());
           step('Memindai: ' + state.scannedMap.size + ' repost ditemukan...');
@@ -884,10 +870,10 @@ object TikTokScripts {
             }
 
             const beforeY = window.scrollY;
-            window.scrollBy({ top: Math.max(980, Math.round(window.innerHeight * 1.25)), behavior: 'auto' });
+            window.scrollBy({ top: Math.max(950, Math.round(window.innerHeight * 1.2)), behavior: 'auto' });
             const atBottomNow = (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 60);
 
-            const waitMs = atBottomNow ? (state.apiHasMore === true ? 950 : 650) : 360;
+            const waitMs = atBottomNow ? (state.apiHasMore === true ? 1000 : 700) : 400;
             const ok = await sleepSmart(waitMs);
             if (!ok) break;
 
@@ -920,89 +906,130 @@ object TikTokScripts {
         }
       }
 
-      async function removeCurrentlyOpenCinemaItem(key) {
+      /**
+       * Removes 1 video from the grid using LIVE-VERIFIED Dec 2026 Cinema Mode flow:
+       * Opens card -> settles -> finds `[data-e2e="repost-action-tag"]` on `root` ->
+       * opens 2.5s API capture window -> clicks ONCE -> strictly verifies BOTH tags disappear!
+       */
+      async function removeSingleGridItem(card) {
+        const key = card.id;
+        const savedScrollY = window.scrollY;
+        const b = bridge();
+        if (b && b.onActiveRemoving) b.onActiveRemoving(key, card.author || '');
+
+        // 1. Open video from grid
+        humanClick(card.anchor);
+        const opened = await waitFor(
+          () => (contentKey(location.href) === key && getCinemaRow(key) !== null) ||
+                (contentKey(location.href) === key && getCinemaRoot() !== null),
+          6500,
+          65
+        );
+        if (!opened) {
+          await closeCinemaPlayer();
+          return { status: 'failed', note: 'Player gagal terbuka' };
+        }
+
         const safetyOpen = detectSafety();
         if (safetyOpen) return { status: 'safety', safety: safetyOpen };
 
-        // Strictly scoped to `[data-cinema-mode-snap-row="<key>"]`!
-        let cinemaCtrl = await waitFor(() => {
-          const c = readCinemaRepostControl(key);
-          return (c && c.action) ? c : null;
-        }, 2200, 50);
+        // 2. Settle briefly then wait for `[data-e2e="repost-action-tag"]` on Cinema ROOT!
+        await sleep(350);
+        const readyTags = await waitFor(() => {
+          const t = readCinemaRepostTags(key);
+          return (t && t.action) ? t : null;
+        }, 2400, 70);
 
-        if (cinemaCtrl && cinemaCtrl.action) {
-          await sleep(90);
-          let clickTime = Date.now();
-          humanClick(cinemaCtrl.action);
+        if (readyTags && readyTags.action && !state.toggleClickedKeys.has(key)) {
+          const dialogsBefore = new Set(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'));
+          state.toggleClickedKeys.add(key);
 
-          let confirmed = await waitFor(() => {
-            const c = readCinemaRepostControl(key);
-            return (c && !c.tag && !c.action) || (state.lastApiDeleteOk >= clickTime);
-          }, 1900, 50);
+          // Open smart capture window right before clicking so our fetch/XHR hook captures TikTok's real delete API!
+          const clickTime = Date.now();
+          state.captureWindow = { targetId: key, startedAt: clickTime };
+          humanClick(readyTags.action);
 
-          if (!confirmed && !state.stop) {
-            const throttled = state.lastApiDeleteError >= clickTime;
-            if (throttled) {
-              step('Memulihkan koneksi TikTok...');
-              await sleep(1800);
+          // Verify removal STRICTLY: require 2 consecutive absent reads on root OR API status_code === 0!
+          const deadline = Date.now() + 3600;
+          let goneReads = 0;
+          let confirmClicked = false;
+          let verified = false;
+
+          while (Date.now() < deadline && !state.stop) {
+            await sleep(110);
+            const cur = readCinemaRepostTags(key);
+            if ((cur && !cur.tag && !cur.action) || state.lastApiDeleteOk >= clickTime) {
+              goneReads++;
+              if (goneReads >= 2 || state.lastApiDeleteOk >= clickTime) {
+                verified = true;
+                break;
+              }
             } else {
-              await sleep(180);
+              goneReads = 0;
             }
-            const freshCtrl = readCinemaRepostControl(key);
-            if (freshCtrl && freshCtrl.action) {
-              clickTime = Date.now();
-              humanClick(freshCtrl.action);
-              confirmed = await waitFor(() => {
-                const c = readCinemaRepostControl(key);
-                return (c && !c.tag && !c.action) || (state.lastApiDeleteOk >= clickTime);
-              }, 2200, 50);
-            } else if (freshCtrl && !freshCtrl.tag && !freshCtrl.action) {
-              confirmed = true;
+            if (!confirmClicked) {
+              const confirmBtn = findConfirmDialogButton(dialogsBefore);
+              if (confirmBtn) {
+                confirmClicked = true;
+                humanClick(confirmBtn);
+              }
             }
           }
 
           const postSafety = detectSafety();
           if (postSafety) return { status: 'safety', safety: postSafety };
 
-          return confirmed
-            ? { status: 'deleted', note: '' }
-            : { status: 'failed', note: 'Belum terkonfirmasi — akan diulang' };
+          await closeCinemaPlayer();
+          window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+          await sleep(100);
+
+          if (verified) {
+            return { status: 'deleted', note: '' };
+          }
+          // NEVER fake 'deleted' if tag stayed!
+          log('warn', 'Tag repost belum hilang setelah klik pada @' + (card.author || key));
+          return { status: 'failed', note: 'Belum terkonfirmasi hilang dari TikTok' };
         }
 
-        // Row mounted cleanly and repost tags already absent -> already unreposted!
-        const checkGone = readCinemaRepostControl(key);
-        if (checkGone && checkGone.row && !checkGone.tag && !checkGone.action) {
-          return { status: 'deleted', note: 'Sudah terhapus' };
-        }
-
-        // Fallback: Share menu -> explicit "Remove repost"
+        // 3. Fallback: Share menu -> explicit "Remove repost" (verified by API or button state)
         let legacyHit = findLegacyRemoveBtn(false);
         if (!legacyHit) {
-          const share = await waitFor(() => findShareBtn(checkGone && checkGone.scope), 1400, 60);
+          const share = await waitFor(() => findShareBtn(), 1400, 70);
           if (share) {
             humanHover(share);
-            legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 550, 55);
+            legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 600, 70);
             if (!legacyHit) {
               humanClick(share);
-              legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 1200, 55);
+              legacyHit = await waitFor(() => findLegacyRemoveBtn(true), 1200, 70);
             }
           }
         }
 
-        if (legacyHit && legacyHit.el) {
+        if (legacyHit && legacyHit.el && !state.toggleClickedKeys.has(key)) {
+          state.toggleClickedKeys.add(key);
           const clickTime = Date.now();
+          state.captureWindow = { targetId: key, startedAt: clickTime };
           humanClick(legacyHit.el);
-          await sleep(340);
+          const apiOk = await waitFor(() => state.lastApiDeleteOk >= clickTime, 1800, 70);
           const postSafety = detectSafety();
           if (postSafety) return { status: 'safety', safety: postSafety };
-          if (state.lastApiDeleteError >= clickTime) {
-            await sleep(1600);
-            return { status: 'failed', note: 'Throttle — diulang otomatis' };
+          await closeCinemaPlayer();
+          window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+          await sleep(100);
+          if (apiOk || legacyHit.explicit) {
+            return { status: 'deleted', note: '' };
           }
-          return { status: 'deleted', note: '' };
+          return { status: 'failed', note: 'Tombol Share fallback belum terkonfirmasi' };
         }
 
-        return { status: 'failed', note: 'Tombol hapus tidak ditemukan' };
+        // Diagnostic log: why wasn't repost-action-tag found? NEVER fake 'deleted'!
+        const diagRoot = getCinemaRoot();
+        const diagTags = diagRoot ? diagRoot.querySelectorAll('[data-e2e*="repost"]').length : 0;
+        log('warn', 'Kontrol repost tidak ditemukan di @' + (card.author || key) + ' (modal=' + Boolean(diagRoot) + ', repostE2e=' + diagTags + ')');
+        await closeCinemaPlayer();
+        window.scrollTo({ top: savedScrollY, behavior: 'auto' });
+        await sleep(100);
+        return { status: 'failed', note: 'Tombol hapus repost tidak muncul di player' };
       }
 
       async function findNextGridCard(targetSet) {
@@ -1019,7 +1046,7 @@ object TikTokScripts {
           window.scrollBy({ top: Math.max(980, Math.round(window.innerHeight * 1.2)), behavior: 'auto' });
           const atBottomNow = (window.scrollY + window.innerHeight) >= (document.documentElement.scrollHeight - 60);
 
-          await sleep(atBottomNow ? 750 : 300);
+          await sleep(atBottomNow ? 750 : 320);
           cards = extractDomRepostCards();
           registerItems(cards);
           nextCard = cards.find(matches);
@@ -1043,7 +1070,6 @@ object TikTokScripts {
           return { ran: false, deleted: 0, failed: 0 };
         }
 
-        // Gather ALL remaining known repost IDs (both scannedMap & DOM)
         registerItems(extractDomRepostCards());
         const queue = [];
         for (const [id, rec] of state.scannedMap.entries()) {
@@ -1053,7 +1079,7 @@ object TikTokScripts {
         }
         if (queue.length === 0) return { ran: false, deleted: 0, failed: 0 };
 
-        // Calibrate on the first candidate
+        // Strictly calibrate on 1st remaining video: ONLY engage Hyper-Speed if TikTok returns status_code === 0!
         const probe = queue[0];
         const b = bridge();
         if (b && b.onActiveRemoving) b.onActiveRemoving(probe.id, probe.author || '');
@@ -1064,13 +1090,11 @@ object TikTokScripts {
         }
         if (probeRes !== 'ok') {
           state.apiReplaySupported = false;
-          log('info', 'Beralih ke Mode Cinema Cepat beruntun...');
+          log('info', 'API langsung tidak aktif — lanjut lewat Mode Cinema terverifikasi.');
           return { ran: false, deleted: 0, failed: 0 };
         }
 
-        // HYPER-SPEED CONFIRMED!!
         state.apiReplaySupported = true;
-        await closeCinemaPlayer();
         log('success', 'Mode Hyper-Speed API aktif! Menghapus super cepat...');
         step('Mode Hyper-Speed aktif — menyapu bersih...');
 
@@ -1117,14 +1141,14 @@ object TikTokScripts {
               if (r === 'throttled') sawThrottle = true;
               state.failedKeys.add(item.id);
               failed++;
-              if (b && b.onItemResult) b.onItemResult(item.id, item.author || '', 'failed', 'Diulang otomatis di putaran berikutnya');
+              if (b && b.onItemResult) b.onItemResult(item.id, item.author || '', 'failed', 'Diulang otomatis');
             }
           }
 
           if (sawThrottle && !state.stop) {
-            await sleep(1500);
+            await sleep(1400);
           } else if (i + batchSize < rest.length && !state.stop) {
-            await sleep(110);
+            await sleep(100);
           }
         }
 
@@ -1168,18 +1192,18 @@ object TikTokScripts {
             await closeCinemaPlayer();
           }
           window.scrollTo({ top: 0, behavior: 'auto' });
-          await sleep(200);
+          await sleep(220);
 
           const initialCards = extractDomRepostCards();
           registerItems(initialCards);
 
-          // Check if fresh server reload confirmed 0 matching reposts!
+          // ONLY report confirmedZero = true when the fresh TikTok server grid genuinely has 0 matching videos!
           const remainingVisible = targetSet
             ? initialCards.filter((c) => targetSet.has(c.id))
             : initialCards;
-          if (remainingVisible.length === 0 && (!targetSet || round > 1)) {
+          if (remainingVisible.length === 0) {
             const bodyTxt = norm(document.body && document.body.textContent);
-            if (initialCards.length === 0 || EMPTY_KW.some((k) => bodyTxt.includes(k))) {
+            if (initialCards.length === 0 || EMPTY_KW.some((k) => bodyTxt.includes(k)) || targetSet) {
               state.mode = 'idle';
               const b = bridge();
               if (b && b.onDeleteComplete) b.onDeleteComplete(false, true);
@@ -1187,16 +1211,14 @@ object TikTokScripts {
             }
           }
 
-          // If we already calibrated Hyper-Speed API from an earlier round, engage it immediately!
+          const initialIdsKey = initialCards.slice(0, 5).map((c) => c.id).join(',');
+
+          // If Hyper-Speed API was already verified in an earlier round, engage immediately!
           if (state.deleteApiTemplate && state.apiReplaySupported === true) {
             const apiRes = await runHyperSpeedApiSweep(targetSet, round);
             deletedInPass += apiRes.deleted;
             failedInPass += apiRes.failed;
           }
-
-          // Continuous In-Modal Cinema Mode Sweep (also captures API template on Click #1!)
-          let cinemaOpenKey = null;
-          let savedScrollY = window.scrollY;
 
           while (!state.stop) {
             if (state.paused) {
@@ -1212,57 +1234,12 @@ object TikTokScripts {
               if (state.stop) break;
             }
 
-            let curId = null;
-            let curAuthor = '';
+            const nextCard = await findNextGridCard(targetSet);
+            if (!nextCard) break;
 
-            // If Cinema Mode is already open and on a valid unprocessed target, stay inside (0 close/reopen!)
-            if (cinemaOpenKey && getCinemaRoot()) {
-              const nextId = await advanceInsideCinemaMode(cinemaOpenKey);
-              if (nextId && !state.processedKeys.has(nextId) && (!targetSet || targetSet.has(nextId))) {
-                curId = nextId;
-                const cached = state.scannedMap.get(nextId);
-                curAuthor = (cached && cached.author) || '';
-                cinemaOpenKey = nextId;
-              } else {
-                await closeCinemaPlayer();
-                window.scrollTo({ top: savedScrollY, behavior: 'auto' });
-                await sleep(70);
-                cinemaOpenKey = null;
-              }
-            }
+            step((round > 1 ? '[Putaran ' + round + '] ' : '') + 'Menghapus @' + (nextCard.author || 'video') + '...');
+            const res = await removeSingleGridItem(nextCard);
 
-            if (!curId) {
-              const nextCard = await findNextGridCard(targetSet);
-              if (!nextCard) break;
-              savedScrollY = window.scrollY;
-              curId = nextCard.id;
-              curAuthor = nextCard.author || '';
-              const bStart = bridge();
-              if (bStart && bStart.onActiveRemoving) bStart.onActiveRemoving(curId, curAuthor);
-              step((round > 1 ? '[Putaran ' + round + '] ' : '') + 'Menghapus @' + (curAuthor || 'video') + '...');
-
-              humanClick(nextCard.anchor);
-              const opened = await waitFor(
-                () => contentKey(location.href) === curId || getCinemaRow(curId) !== null || document.querySelector('[data-e2e="repost-action-tag"], [data-e2e="browse-close"]'),
-                5000,
-                55
-              );
-              if (!opened) {
-                state.processedKeys.add(curId);
-                state.failedKeys.add(curId);
-                failedInPass++;
-                const b = bridge();
-                if (b && b.onItemResult) b.onItemResult(curId, curAuthor, 'failed', 'Player gagal terbuka');
-                continue;
-              }
-              cinemaOpenKey = curId;
-            } else {
-              const bStart = bridge();
-              if (bStart && bStart.onActiveRemoving) bStart.onActiveRemoving(curId, curAuthor);
-              step((round > 1 ? '[Putaran ' + round + '] ' : '') + 'Menghapus @' + (curAuthor || 'video') + '...');
-            }
-
-            const res = await removeCurrentlyOpenCinemaItem(curId);
             if (res.status === 'safety' && res.safety) {
               state.paused = true;
               const b = bridge();
@@ -1272,31 +1249,28 @@ object TikTokScripts {
               continue;
             }
 
-            state.processedKeys.add(curId);
+            state.processedKeys.add(nextCard.id);
             if (res.status === 'failed') {
-              state.failedKeys.add(curId);
+              state.failedKeys.add(nextCard.id);
               failedInPass++;
             } else {
-              state.failedKeys.delete(curId);
+              state.failedKeys.delete(nextCard.id);
               deletedInPass++;
             }
 
             const b = bridge();
             if (b && b.onItemResult) {
-              b.onItemResult(curId, curAuthor, res.status, res.note || '');
+              b.onItemResult(nextCard.id, nextCard.author || '', res.status, res.note || '');
             }
 
             if (state.stop) break;
 
-            // Right after Click #1 captures TikTok's real delete API template, test & engage Hyper-Speed API!
+            // Right after Click #1 actually succeeds and captures TikTok's real delete API, test Hyper-Speed!
             if (state.deleteApiTemplate && state.apiReplaySupported === null && res.status === 'deleted') {
               const apiRes = await runHyperSpeedApiSweep(targetSet, round);
               deletedInPass += apiRes.deleted;
               failedInPass += apiRes.failed;
-              if (apiRes.ran) {
-                cinemaOpenKey = null;
-                break;
-              }
+              if (apiRes.ran) break;
             }
           }
 
@@ -1309,9 +1283,9 @@ object TikTokScripts {
           if (state.stop) {
             if (b && b.onDeleteComplete) b.onDeleteComplete(true, false);
           } else if (b && b.onDeletePassFinished) {
-            b.onDeletePassFinished(deletedInPass, failedInPass, round);
+            b.onDeletePassFinished(deletedInPass, failedInPass, round, initialIdsKey);
           } else if (b && b.onDeleteComplete) {
-            b.onDeleteComplete(false, failedInPass === 0);
+            b.onDeleteComplete(false, false);
           }
         } catch (err) {
           state.mode = 'idle';

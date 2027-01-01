@@ -6,7 +6,7 @@ Monorepo lokal-pertama (*100% client-side, tanpa menyimpan password TikTok*) unt
 
 | Folder | Platform | Teknologi | Fitur Utama |
 | :--- | :--- | :--- | :--- |
-| [`android/`](./android) | **Unreel Android App v6.0 (Android 7.0+)** | Kotlin, Jetpack Compose Material 3, Plus Jakarta Sans, Coil, Full-Viewport WebView | Desain terbaru **Unreel v6.0** (logo *dissolving U-arrow* ungu-putih, font **Plus Jakarta Sans**, **3D Purple Hero Orb**, 3 kartu langkah kaca, daftar repost dengan **checkbox pilih & hapus**, tab Akun + **About `zrfkyyy` & GitHub**), **Dual-Engine Hyper-Speed API Replay + Continuous Cinema Mode** dengan **verifikasi reload cache-busted hingga 100% bersih (`0`)**, notifikasi sistem + popup bersih, **Log Out** bersih. |
+| [`android/`](./android) | **Unreel Android App (1.0-trial, Android 7.0+)** | Kotlin, Jetpack Compose Material 3, Plus Jakarta Sans, Coil, Full-Viewport WebView | Desain **Unreel** (logo *dissolving U-arrow* ungu-putih, font **Plus Jakarta Sans**, **3D Purple Hero Orb**, 3 kartu langkah kaca, daftar repost dengan **checkbox pilih & hapus**, tab Akun + **About `zrfkyyy` & GitHub**), engine verifikasi ketat **Cinema Mode Dec 2026 + Auto-Calibrated Direct API Replay** dengan **verifikasi server jujur (0 tersisa)**, notifikasi sistem + popup bersih, **Log Out** bersih. |
 | [`chrome-extension/`](./chrome-extension) | **Chrome / Edge / Brave Extension (MV3)** | Manifest V3 Side Panel, Vanilla ES Modules | Side Panel di `tiktok.com`, scan & delete all repost, jeda anti-limit, statistik real-time, export CSV/JSON. |
 
 ## Quick Start

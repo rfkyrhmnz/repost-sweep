@@ -36,6 +36,7 @@ class TikTokWebViewController(context: Context) {
   private var pendingActionAfterNav: String? = null // "scan", "delete", or "verify_delete"
   private var pendingDeleteSettings: SweepSettings? = null
   private var activeTargetIds: List<String> = emptyList()
+  private var lastPassSignature: String = ""
   private var deleteVerifyRound = 1
   private var profileRedirectCount = 0
   private var loginPollRunnable: Runnable? = null
@@ -261,6 +262,7 @@ class TikTokWebViewController(context: Context) {
     cancelScanWatchdog()
     deleteVerifyRound = 1
     profileRedirectCount = 0
+    lastPassSignature = ""
     activeTargetIds = targetIds
     SweepSessionStore.resetDryRunItems()
     SweepSessionStore.setMode(
@@ -521,28 +523,37 @@ class TikTokWebViewController(context: Context) {
     }
 
     @JavascriptInterface
-    fun onDeletePassFinished(deletedInPass: Int, failedInPass: Int, round: Int) {
-      // Up to 10 automatic cache-busted reload-and-verify rounds so we guarantee 100% clean!
-      val noProgressOnRetry = round >= 3 && deletedInPass == 0 && failedInPass > 0
-      val finishedSelectedOnly = activeTargetIds.isNotEmpty() && failedInPass == 0 && round >= 2
-      if (round >= 10 || noProgressOnRetry || finishedSelectedOnly) {
-        SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = failedInPass == 0)
-        val st = SweepSessionStore.state.value.stats
-        SweepSessionStore.addLog(
-          if (st.failed > 0) LogLevel.WARN else LogLevel.SUCCESS,
-          "Putaran $round selesai — Terhapus: ${st.deleted}, Tersisa: ${st.remaining}, Gagal: ${st.failed}."
-        )
+    fun onDeletePassFinished(deletedInPass: Int, failedInPass: Int, round: Int, topIdsSignature: String) {
+      // STRICT HONESTY: NEVER claim 100% clean here!
+      // Only `onDeleteComplete(false, true)` from a fresh reload with 0 cards can claim 100% clean!
+      val sameTopIdsAsPrevious = round >= 2 && topIdsSignature.isNotEmpty() && topIdsSignature == lastPassSignature
+      val noActualDeletes = deletedInPass == 0
+
+      if (round >= 8 || sameTopIdsAsPrevious || (round >= 2 && noActualDeletes)) {
+        // Stop honestly without faking "Semua Bersih!"
+        SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = false)
+        val reason = if (sameTopIdsAsPrevious) {
+          "Server TikTok masih mengembalikan video yang sama setelah dimuat ulang. Buka Browser TikTok atau cek tab Akun -> Log aktivitas."
+        } else if (noActualDeletes) {
+          "Tidak ada video yang berhasil dikonfirmasi terhapus pada putaran ini. Cek tab Akun -> Log aktivitas."
+        } else {
+          "Batas putaran verifikasi tercapai. Pindai ulang untuk melihat sisa repost."
+        }
+        SweepSessionStore.setError(reason)
+        SweepSessionStore.addLog(LogLevel.WARN, reason)
         return
       }
 
-      // Reload profile with cache-buster so WebView ALWAYS fetches fresh server data from TikTok!
+      lastPassSignature = topIdsSignature
+
+      // Reload profile with cache-buster so TikTok server proves 0 reposts remain (or sweeps leftovers!)
       deleteVerifyRound = round + 1
       pendingDeleteSettings = SweepSessionStore.state.value.settings
       pendingActionAfterNav = "verify_delete"
       SweepSessionStore.prepareNextVerificationRound(deleteVerifyRound, deletedInPass, failedInPass)
       SweepSessionStore.addLog(
         LogLevel.INFO,
-        "Putaran $round selesai ($deletedInPass terhapus, $failedInPass ulang). Verifikasi ulang server TikTok (Putaran $deleteVerifyRound)..."
+        "Putaran $round selesai ($deletedInPass terkonfirmasi hapus, $failedInPass ulang). Verifikasi server TikTok (Putaran $deleteVerifyRound)..."
       )
 
       val handle = SweepSessionStore.state.value.account?.username

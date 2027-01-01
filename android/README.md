@@ -1,17 +1,14 @@
-# Unreel Android v6.0 — TikTok Repost Manager
+# Unreel Android (`1.0-trial`) — TikTok Repost Manager
 
-Aplikasi Android modern dengan tipografi **Plus Jakarta Sans**, logo baru *dissolving U-arrow* **Unreel**, desain **3D Luminous Purple Orb & Obsidian Glass**, dan **Dual-Engine Hyper-Speed Deletion**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
+Aplikasi Android modern dengan tipografi **Plus Jakarta Sans**, logo *dissolving U-arrow* **Unreel**, desain **3D Luminous Purple Orb & Obsidian Glass**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
 
-## Pembaruan Utama v6.0
+## Pembaruan Utama (`1.0-trial`)
 
-- **Dual-Engine Hyper-Speed & 100% Anti-Sisa:**
-  - **Engine 1 — Auto-Calibrated Direct Signed API Replay:** menangkap request hapus repost resmi TikTok dari klik pertama, menghapus parameter signature lama agar `webmssdk` menandatangani ulang secara otomatis, memverifikasi `status_code === 0`, lalu menghapus sisa repost paralel (**3 video sekaligus, ~10–15 video/detik** — jauh lebih cepat dari jari!).
-  - **Engine 2 — Scoped Continuous In-Modal Cinema Mode:** mengunci selector ketat pada `[data-cinema-mode-snap-row="<ID>"]` (memperbaiki bug multi-row pre-render yang bikin video nyisa!) dan meluncur langsung ke video berikutnya via `ArrowDown` tanpa keluar-masuk player.
-  - **Auto Cache-Busted Server Reload & Verify (hingga 10 putaran):** memuat ulang profil dengan `?_ur=<timestamp>` untuk memastikan server TikTok benar-benar kosong (`0 tersisa`).
-- **Desain Baru + Logo Baru + Font Plus Jakarta Sans:**
-  - Font **Plus Jakarta Sans** (*Regular → ExtraBold*) terbundel penuh secara lokal di `res/font/`.
-  - Logo adaptif baru **Unreel** (panah-U putih dengan 2 kotak lavender meluruh di atas gradasi ungu-gelap).
-  - 3 Layar rapi: **Beranda** (3D Purple Orb + 3 kartu langkah + tombol pil ungu), **Daftar** (banner jumlah terpilih, filter, checkbox per video, Hapus N repost, Ekspor CSV/JSON), dan **Akun** (Status & Log Out, Log Aktivitas, tabel **Tentang Unreel · `zrfkyyy` · `rfkyrhmnz`**).
+- **Perbaikan Kritis Engine Hapus 100% Jujur & Terverifikasi:**
+  - Pencarian `[data-e2e="repost-tag"]` & `[data-e2e="repost-action-tag"]` langsung di root modal `[aria-modal="true"]` (sesuai struktur overlay TikTok Web Desember 2026) sambil mengonfirmasi `[data-cinema-mode-snap-row="<ID>"]`.
+  - **Anti Fake-Deleted & Anti Fake-Clean:** tidak pernah menandai terhapus tanpa klik & verifikasi hilangnya tag (2x baca atau API `status_code === 0`), dan tidak pernah memunculkan notif "Semua Bersih!" kecuali reload server TikTok benar-benar mengembalikan `0` repost.
+  - **Smart Capture Window + Hyper-Speed API Replay:** menangkap endpoint hapus asli saat klik video pertama dan langsung menguji mode hapus cepat 3 video paralel.
+- **UI Bersih & Fokus:** tombol ekspor CSV/JSON dihapus dari layar Daftar agar fokus penuh ke pindai, pilih, dan hapus repost.
 
 - **Visual Motion-Graphics Ungu & Hitam:**
   - *Luminous top royal-purple mesh* (`#7C3AED` → `#4C1D95`) yang menyatu mulus ke *pure obsidian black* (`#050508`), dilengkapi 2 *flowing sine-bezier light ribbons* + *bokeh micro-particles* 60fps.
