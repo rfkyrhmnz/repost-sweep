@@ -53,13 +53,13 @@ object SweepSessionStore {
     val legacy = context.applicationContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
 
     val loadedSettings = SweepSettings(
-      minDelaySec = p.getFloat(KEY_MIN_DELAY, 0.0f),
-      maxDelaySec = p.getFloat(KEY_MAX_DELAY, 0.0f),
-      cooldownEnabled = p.getBoolean(KEY_COOLDOWN_ENABLED, false),
-      cooldownEvery = p.getInt(KEY_COOLDOWN_EVERY, 25),
-      cooldownSec = p.getInt(KEY_COOLDOWN_SEC, 10),
-      maxPerSession = p.getInt(KEY_MAX_PER_SESSION, 0),
-      dryRun = p.getBoolean(KEY_DRY_RUN, false)
+      minDelaySec = 0.0f,
+      maxDelaySec = 0.0f,
+      cooldownEnabled = false,
+      cooldownEvery = 0,
+      cooldownSec = 0,
+      maxPerSession = 0,
+      dryRun = false
     )
 
     val savedUsername = p.getString(KEY_USERNAME, null) ?: legacy.getString(KEY_USERNAME, null)

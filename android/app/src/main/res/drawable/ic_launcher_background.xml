@@ -4,11 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Pure Obsidian Pitch-Black Base -->
     <path
-        android:fillColor="#090D18"
+        android:fillColor="#050508"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Subtle diagonal deep cobalt ambient sheen -->
+    <!-- Velvety Royal Violet Top Mesh Glow -->
     <path
-        android:fillColor="#132248"
-        android:pathData="M0,0 L108,0 L108,52 L0,84 Z" />
+        android:fillColor="#2E1065"
+        android:pathData="M0,0 L108,0 L108,48 C80,68 32,76 0,60 Z" />
+    <!-- Soft Luminous Amethyst Corner Sheen -->
+    <path
+        android:fillColor="#4C1D95"
+        android:fillAlpha="0.55"
+        android:pathData="M0,0 L86,0 C68,26 36,38 0,40 Z" />
 </vector>

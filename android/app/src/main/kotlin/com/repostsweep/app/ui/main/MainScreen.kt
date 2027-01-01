@@ -29,7 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repostsweep.app.data.SweepLogic
 import com.repostsweep.app.ui.screens.UnreelAppScreen
 import com.repostsweep.app.ui.screens.WebViewChromeHeader
-import com.repostsweep.app.ui.theme.AuroraMidnight
+import com.repostsweep.app.ui.theme.ObsidianBlack
 import com.repostsweep.app.util.CompletionNotifier
 
 @Composable
@@ -110,14 +110,14 @@ fun MainScreen(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(AuroraMidnight)
+      .background(ObsidianBlack)
   ) {
     // 1. Full-Viewport Persistent TikTok WebView (NEVER 1dp so Reposts grid & Cinema Mode work 100%!)
     Column(
       modifier = Modifier
         .fillMaxSize()
         .zIndex(if (state.webViewVisible) 10f else 0f)
-        .background(AuroraMidnight)
+        .background(ObsidianBlack)
     ) {
       if (state.webViewVisible) {
         WebViewChromeHeader(
@@ -149,12 +149,12 @@ fun MainScreen(
       )
     }
 
-    // 2. Opaque Midnight Aurora Animated UI Layer (sits above background WebView at zIndex 1f)
+    // 2. Opaque Obsidian-Violet Motion Graphics UI Layer
     Box(
       modifier = Modifier
         .fillMaxSize()
         .zIndex(1f)
-        .background(AuroraMidnight)
+        .background(ObsidianBlack)
     ) {
       UnreelAppScreen(
         state = state,
@@ -167,12 +167,6 @@ fun MainScreen(
         onOpenBrowser = { viewModel.openLiveBrowser() },
         onLogout = { viewModel.logout() },
         onDismissCleanAlert = { viewModel.dismissCleanAlert() },
-        onSelectPreset = { viewModel.applyPreset(it) },
-        onMinDelayChange = { viewModel.updateMinDelay(it) },
-        onMaxDelayChange = { viewModel.updateMaxDelay(it) },
-        onMaxSessionChange = { viewModel.updateMaxPerSession(it) },
-        onToggleCooldown = { viewModel.toggleCooldown(it) },
-        onToggleDryRun = { viewModel.toggleDryRun(it) },
         onClearLogs = { viewModel.clearLogs() },
         onExportCsv = { deletedOnly ->
           val count = viewModel.recordsForExport(deletedOnly).size

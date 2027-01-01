@@ -253,24 +253,17 @@ class TikTokWebViewController(context: Context) {
   fun startDeleteAll(settings: SweepSettings) {
     cancelScanWatchdog()
     SweepSessionStore.resetDryRunItems()
-    SweepSessionStore.setMode(EngineMode.DELETING, "Menyiapkan penghapusan repost...")
-    SweepSessionStore.addLog(
-      LogLevel.INFO,
-      when {
-        settings.dryRun -> "[Simulasi] Memulai hapus semua repost..."
-        settings.maxDelaySec <= 0f -> "Memulai hapus SEMUA repost tanpa jeda (Mode Instan)..."
-        else -> "Memulai hapus repost (jeda ${settings.minDelaySec}–${settings.maxDelaySec}d)..."
-      }
-    )
+    SweepSessionStore.setMode(EngineMode.DELETING, "Menghapus semua repost secara otomatis...")
+    SweepSessionStore.addLog(LogLevel.INFO, "Memulai hapus SEMUA repost otomatis tanpa jeda...")
 
     val cfgJson = JSONObject()
-      .put("minDelaySec", settings.minDelaySec.toDouble())
-      .put("maxDelaySec", settings.maxDelaySec.toDouble())
-      .put("cooldownEnabled", settings.cooldownEnabled)
-      .put("cooldownEvery", settings.cooldownEvery)
-      .put("cooldownSec", settings.cooldownSec)
-      .put("maxPerSession", settings.maxPerSession)
-      .put("dryRun", settings.dryRun)
+      .put("minDelaySec", 0.0)
+      .put("maxDelaySec", 0.0)
+      .put("cooldownEnabled", false)
+      .put("cooldownEvery", 0)
+      .put("cooldownSec", 0)
+      .put("maxPerSession", 0)
+      .put("dryRun", false)
       .toString()
 
     val escaped = JSONObject.quote(cfgJson)

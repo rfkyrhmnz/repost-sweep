@@ -925,30 +925,7 @@ object TikTokScripts {
                 b.onItemResult(nextCard.id, nextCard.author, res.status, res.note || '');
               }
 
-              if (state.stop || processed >= maxLimit) break;
-
-              // Respect TRUE 0-second zero-delay mode (never fall back when 0!)
-              const rawMin = Number(state.settings.minDelaySec);
-              const rawMax = Number(state.settings.maxDelaySec);
-              const minD = Number.isFinite(rawMin) ? Math.max(0, rawMin) : 0;
-              const maxD = Number.isFinite(rawMax) ? Math.max(minD, rawMax) : minD;
-              const delayMs = maxD > 0
-                ? Math.round((minD + (maxD - minD) * ((Math.random() + Math.random()) / 2)) * 1000)
-                : 0;
-              const cooldown = Boolean(state.settings.cooldownEnabled) &&
-                Number(state.settings.cooldownEvery) > 0 &&
-                processed > 0 &&
-                (processed % Number(state.settings.cooldownEvery) === 0);
-
-              if (cooldown) {
-                step('Istirahat cooldown...');
-                const okWait = await sleepSmart(Math.max(5, Number(state.settings.cooldownSec) || 10) * 1000, true, true);
-                if (!okWait) break;
-              } else if (delayMs > 0) {
-                step('Menunggu jeda...');
-                const okWait = await sleepSmart(delayMs, true, false);
-                if (!okWait) break;
-              }
+              if (state.stop) break;
             }
           }
 

@@ -5,23 +5,23 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val UnreelAuroraScheme = darkColorScheme(
-  primary = UnreelCobalt,
+private val UnreelObsidianPurpleScheme = darkColorScheme(
+  primary = VioletPrimary,
   onPrimary = Color.White,
-  primaryContainer = AuroraElevated,
-  onPrimaryContainer = InkPrimary,
-  secondary = UnreelCyan,
-  onSecondary = AuroraMidnight,
-  tertiary = UnreelCoral,
-  onTertiary = Color.White,
-  background = AuroraMidnight,
-  onBackground = InkPrimary,
-  surface = AuroraSurface,
-  onSurface = InkPrimary,
-  surfaceVariant = AuroraElevated,
-  onSurfaceVariant = InkSecondary,
-  outline = AuroraBorder,
-  error = UnreelCoral
+  primaryContainer = GlassElevated,
+  onPrimaryContainer = InkPure,
+  secondary = OrchidGlow,
+  onSecondary = ObsidianBlack,
+  tertiary = MagentaSpark,
+  onTertiary = ObsidianBlack,
+  background = ObsidianBlack,
+  onBackground = InkPure,
+  surface = GlassCardSolid,
+  onSurface = InkPure,
+  surfaceVariant = GlassElevated,
+  onSurfaceVariant = InkSoft,
+  outline = GlassBorder,
+  error = RoseDanger
 )
 
 @Composable
@@ -29,7 +29,7 @@ fun UnreelTheme(
   content: @Composable () -> Unit
 ) {
   MaterialTheme(
-    colorScheme = UnreelAuroraScheme,
+    colorScheme = UnreelObsidianPurpleScheme,
     typography = Typography,
     content = content
   )

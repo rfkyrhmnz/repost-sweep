@@ -1,12 +1,15 @@
-# Unreel Android v4.1 — TikTok Repost Manager
+# Unreel Android v5.0 — TikTok Repost Manager
 
-Aplikasi Android original bergaya **Midnight Aurora Bento** dengan **Floating Pill Navigation Dock**, custom vector icon **Unreel**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
+Aplikasi Android modern bergaya **Obsidian Pitch-Black & Luminous Royal Purple Motion-Graphics** dengan **Editorial Hero**, **2x2 Frosted Glass Bento**, **60fps Animated Light Ribbons & Kinetic Waveform**, serta **Floating Plasma Orb Dock**, dibuat oleh **zrfkyyy** ([github.com/rfkyrhmnz](https://github.com/rfkyrhmnz)).
 
-## Pembaruan Utama v4.1
+## Pembaruan Utama v5.0
 
-- **1-Tap Delete All Tanpa Jeda (`0 detik`) & Anti-Sisa:**
-  - Default langsung **Mode Instan (Tanpa Jeda / 0d, Cooldown OFF)** tanpa popup konfirmasi tambahan — sekali tekan `Delete All`, semua repost langsung dibersihkan nonstop dari `N → 0`.
-  - *Fast DOM polling* (`70ms`), *exhaustive multi-scroll* (hingga 8 kali gulir otomatis agar grid panjang tidak berhenti di tengah jalan), dan **Pass 2 Auto-Retry** otomatis untuk video yang sempat gagal sehingga tidak ada sisa tertinggal.
+- **Visual Motion-Graphics Ungu & Hitam:**
+  - *Luminous top royal-purple mesh* (`#7C3AED` → `#4C1D95`) yang menyatu mulus ke *pure obsidian black* (`#050508`), dilengkapi 2 *flowing sine-bezier light ribbons* + *bokeh micro-particles* 60fps.
+  - Tipografi editorial tegas rata kiri + **2x2 Frosted Obsidian Glass Cards** dengan animasi tekan (*tactile spring scale*).
+  - **Spinning 3D-lit Purple Plasma Orb** pada floating glass dock dan **Kinetic Motion-Graphics Waveform** live saat scan & hapus repost.
+- **1-Tap Hapus Semua Full-Speed Otomatis (Tanpa Setting Kecepatan & Tanpa Jeda):**
+  - Tidak ada lagi menu setting kecepatan, slider jeda, cooldown, atau batas sesi — sekali scan muncul jumlah video, ketuk `Delete All` langsung hapus semuanya nonstop hingga `0` dengan *exhaustive multi-scroll* & **Pass 2 Auto-Retry**.
 - **Notifikasi Sistem + Alert Layar Saat Bersih (`0 Tersisa`):**
   - Begitu semua repost mencapai `0`, muncul **Android System Notification**, getaran haptic, dan popup layar penuh **"Semua Repost Sudah Bersih!"**.
 - **Kartu About Developer:** menampilkan kredit **`zrfkyyy`** dan tautan langsung ke profil GitHub (`https://github.com/rfkyrhmnz`) di tab **Akun**.

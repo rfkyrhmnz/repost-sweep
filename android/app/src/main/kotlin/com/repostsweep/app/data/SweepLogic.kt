@@ -164,7 +164,7 @@ object SweepLogic {
     sb.append("{\n")
     sb.append("  \"app\": \"Unreel Android — TikTok Repost Manager\",\n")
     sb.append("  \"author\": \"zrfkyyy\",\n")
-    sb.append("  \"version\": \"4.1.0\",\n")
+    sb.append("  \"version\": \"5.0.0\",\n")
     sb.append("  \"exportedAt\": ").append(jsonString(exportedAtIso)).append(",\n")
     sb.append("  \"account\": ").append(handleJson).append(",\n")
     sb.append("  \"filter\": ").append(jsonString(filterName)).append(",\n")

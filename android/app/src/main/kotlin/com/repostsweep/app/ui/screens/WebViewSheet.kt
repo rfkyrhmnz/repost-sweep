@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,19 +41,20 @@ import androidx.compose.ui.unit.sp
 import com.repostsweep.app.model.AuthState
 import com.repostsweep.app.model.EngineMode
 import com.repostsweep.app.model.SweepUiState
-import com.repostsweep.app.ui.theme.AuroraAmber
-import com.repostsweep.app.ui.theme.AuroraAmberSoft
-import com.repostsweep.app.ui.theme.AuroraBorder
-import com.repostsweep.app.ui.theme.AuroraElevated
-import com.repostsweep.app.ui.theme.AuroraMidnight
-import com.repostsweep.app.ui.theme.AuroraMint
+import com.repostsweep.app.ui.theme.GlassBorder
+import com.repostsweep.app.ui.theme.GlassElevated
 import com.repostsweep.app.ui.theme.InkMuted
-import com.repostsweep.app.ui.theme.InkPrimary
-import com.repostsweep.app.ui.theme.UnreelCobalt
-import com.repostsweep.app.ui.theme.UnreelCyan
+import com.repostsweep.app.ui.theme.InkPure
+import com.repostsweep.app.ui.theme.MagentaSpark
+import com.repostsweep.app.ui.theme.NeonMint
+import com.repostsweep.app.ui.theme.ObsidianBlack
+import com.repostsweep.app.ui.theme.OrchidGlow
+import com.repostsweep.app.ui.theme.VioletPrimary
+import com.repostsweep.app.ui.theme.WarmAmber
+import com.repostsweep.app.ui.theme.WarmAmberSoft
 
 /**
- * Midnight Aurora WebView chrome for TikTok Login, live inspection, and manual CAPTCHA resolution.
+ * Obsidian-Violet WebView header for official TikTok Login, live check, and manual CAPTCHA resolution.
  */
 @Composable
 fun WebViewChromeHeader(
@@ -65,7 +67,7 @@ fun WebViewChromeHeader(
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .background(AuroraMidnight)
+      .background(ObsidianBlack)
       .statusBarsPadding()
   ) {
     Row(
@@ -75,25 +77,18 @@ fun WebViewChromeHeader(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
-      // Close Button
       Box(
         modifier = Modifier
           .size(38.dp)
           .clip(CircleShape)
-          .background(AuroraElevated)
-          .border(1.dp, AuroraBorder, CircleShape)
+          .background(GlassElevated)
+          .border(1.dp, GlassBorder, CircleShape)
           .clickable(onClick = onClose),
         contentAlignment = Alignment.Center
       ) {
-        Icon(
-          imageVector = Icons.Rounded.Close,
-          contentDescription = "Tutup",
-          tint = InkPrimary,
-          modifier = Modifier.size(19.dp)
-        )
+        Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = InkPure, modifier = Modifier.size(19.dp))
       }
 
-      // Centered Lock + Domain + Privacy Subtitle
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -101,34 +96,19 @@ fun WebViewChromeHeader(
           .padding(horizontal = 8.dp)
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Rounded.Lock,
-            contentDescription = null,
-            tint = AuroraMint,
-            modifier = Modifier.size(13.dp)
-          )
+          Icon(Icons.Rounded.Lock, contentDescription = null, tint = NeonMint, modifier = Modifier.size(13.dp))
           Spacer(Modifier.width(5.dp))
-          Text(
-            text = "tiktok.com",
-            color = InkPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.5.sp
-          )
+          Text("tiktok.com", color = InkPure, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
         }
-        Text(
-          text = "Unreel tidak pernah melihat password kamu",
-          color = InkMuted,
-          fontSize = 11.sp
-        )
+        Text("Unreel tidak pernah melihat password kamu", color = InkMuted, fontSize = 11.sp)
       }
 
-      // Right Action: Verify Login or Reload
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (state.authState == AuthState.LOGGING_IN) {
           Box(
             modifier = Modifier
               .clip(CircleShape)
-              .background(UnreelCobalt)
+              .background(Brush.horizontalGradient(listOf(VioletPrimary, MagentaSpark)))
               .clickable(onClick = onVerifyLoginNow)
               .padding(horizontal = 11.dp, vertical = 7.dp)
           ) {
@@ -140,12 +120,7 @@ fun WebViewChromeHeader(
           }
         } else {
           IconButton(onClick = onReload) {
-            Icon(
-              imageVector = Icons.Rounded.Refresh,
-              contentDescription = "Muat Ulang",
-              tint = InkPrimary,
-              modifier = Modifier.size(20.dp)
-            )
+            Icon(Icons.Rounded.Refresh, contentDescription = "Muat Ulang", tint = InkPure, modifier = Modifier.size(20.dp))
           }
         }
       }
@@ -156,7 +131,7 @@ fun WebViewChromeHeader(
         modifier = Modifier
           .fillMaxWidth()
           .height(2.5.dp),
-        color = UnreelCyan,
+        color = OrchidGlow,
         trackColor = Color.Transparent
       )
     }
@@ -165,13 +140,13 @@ fun WebViewChromeHeader(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .background(AuroraAmberSoft)
+          .background(WarmAmberSoft)
           .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-          Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = AuroraAmber, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = WarmAmber, modifier = Modifier.size(18.dp))
           Spacer(Modifier.width(8.dp))
           Text(
             text = "Selesaikan verifikasi di bawah lalu ketuk Lanjutkan.",
@@ -183,7 +158,7 @@ fun WebViewChromeHeader(
         Button(
           onClick = onResumeAfterCaptcha,
           shape = RoundedCornerShape(99.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = AuroraAmber, contentColor = AuroraMidnight),
+          colors = ButtonDefaults.buttonColors(containerColor = WarmAmber, contentColor = ObsidianBlack),
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
           Text("Lanjutkan", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
