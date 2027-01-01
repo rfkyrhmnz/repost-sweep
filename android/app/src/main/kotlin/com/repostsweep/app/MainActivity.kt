@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import com.repostsweep.app.data.SweepSessionStore
 import com.repostsweep.app.ui.main.MainScreen
 import com.repostsweep.app.ui.main.MainScreenViewModel
 import com.repostsweep.app.ui.theme.RepostSweepTheme
@@ -21,7 +20,6 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    SweepSessionStore.init(this)
 
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -38,10 +36,5 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
-  }
-
-  override fun onResume() {
-    super.onResume()
-    viewModel.refreshEnvironment(this)
   }
 }

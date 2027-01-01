@@ -1,11 +1,45 @@
 package com.repostsweep.app.model
 
+enum class AuthState {
+  LOGGED_OUT,
+  LOGGING_IN,
+  LOGGED_IN,
+  DEMO_MODE
+}
+
+enum class LoginMethod(
+  val title: String,
+  val subtitle: String,
+  val badge: String?,
+  val url: String
+) {
+  QR_CODE(
+    title = "Login dengan Kode QR",
+    subtitle = "Scan QR langsung dari aplikasi TikTok kamu",
+    badge = "Paling Cepat",
+    url = "https://www.tiktok.com/login/qrcode"
+  ),
+  PHONE_OR_EMAIL(
+    title = "Nomor HP / Email / Username",
+    subtitle = "Masuk memakai akun & verifikasi OTP TikTok",
+    badge = null,
+    url = "https://www.tiktok.com/login/phone-or-email/email"
+  ),
+  ALL_OPTIONS(
+    title = "Google / Facebook / Akun Lainnya",
+    subtitle = "Buka semua pilihan login resmi dari TikTok",
+    badge = null,
+    url = "https://www.tiktok.com/login"
+  )
+}
+
 enum class EngineMode {
   IDLE,
   SCANNING,
   DELETING,
   PAUSED,
-  CAPTCHA_PAUSED
+  CAPTCHA_PAUSED,
+  COMPLETED
 }
 
 enum class DelayPreset(
@@ -21,7 +55,7 @@ enum class DelayPreset(
 }
 
 enum class RepostStatus(val label: String, val exportKey: String) {
-  QUEUED("Antre", "queued"),
+  QUEUED("Tersisa", "queued"),
   DELETED("Terhapus", "deleted"),
   DRY_RUN("Simulasi", "dry_run"),
   FAILED("Gagal", "failed")
@@ -46,6 +80,13 @@ data class SafetyAlert(
   val message: String
 )
 
+data class TikTokAccount(
+  val username: String,
+  val nickname: String = "",
+  val avatarUrl: String? = null,
+  val isDemo: Boolean = false
+)
+
 data class SweepSettings(
   val minDelaySec: Float = 2.5f,
   val maxDelaySec: Float = 4.5f,
@@ -61,6 +102,7 @@ data class RepostRecord(
   val author: String = "",
   val description: String = "",
   val views: String = "",
+  val url: String = "",
   val status: RepostStatus = RepostStatus.QUEUED,
   val scannedAtIso: String = "",
   val deletedAtIso: String? = null,
@@ -81,17 +123,19 @@ data class SweepStats(
   val remaining: Int = 0,
   val currentDelayMs: Long = 0L,
   val cooldownActive: Boolean = false,
-  val currentAction: String = "Siap memindai repost TikTok kamu"
+  val currentVideoLabel: String = "",
+  val currentAction: String = "Tekan Scan untuk menghitung repost kamu"
 )
 
 data class SweepUiState(
-  val serviceConnected: Boolean = false,
-  val tiktokInstalled: Boolean = false,
-  val tiktokPackageName: String? = null,
-  val tiktokInForeground: Boolean = false,
-  val detectedHandle: String? = null,
-  val detectedLoggedOut: Boolean = false,
-  val overlayVisible: Boolean = false,
+  val authState: AuthState = AuthState.LOGGED_OUT,
+  val activeLoginMethod: LoginMethod? = null,
+  val account: TikTokAccount? = null,
+  val webViewVisible: Boolean = false,
+  val webViewTitle: String = "TikTok",
+  val webViewUrl: String = "",
+  val webViewLoading: Boolean = false,
+  val hasCompletedScan: Boolean = false,
   val mode: EngineMode = EngineMode.IDLE,
   val safetyAlert: SafetyAlert? = null,
   val settings: SweepSettings = SweepSettings(),
