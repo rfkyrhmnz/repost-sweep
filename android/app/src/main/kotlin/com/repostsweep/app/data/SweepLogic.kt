@@ -160,8 +160,8 @@ object SweepLogic {
 
     val sb = StringBuilder()
     sb.append("{\n")
-    sb.append("  \"app\": \"RepostSweep Android — TikTok Repost Cleaner\",\n")
-    sb.append("  \"version\": \"1.0.0\",\n")
+    sb.append("  \"app\": \"Unreel Android — TikTok Repost Manager\",\n")
+    sb.append("  \"version\": \"4.0.0\",\n")
     sb.append("  \"exportedAt\": ").append(jsonString(exportedAtIso)).append(",\n")
     sb.append("  \"account\": ").append(handleJson).append(",\n")
     sb.append("  \"filter\": ").append(jsonString(filterName)).append(",\n")

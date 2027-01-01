@@ -22,7 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Process-wide reactive state store for RepostSweep v3.0.
+ * Process-wide reactive state store for Unreel v4.0.
  */
 object SweepSessionStore {
 
@@ -119,11 +119,12 @@ object SweepSessionStore {
         recentlyCleaned = emptyList(),
         stats = SweepStats(
           totalCleanedAllTime = cur.stats.totalCleanedAllTime,
-          currentAction = "Ready to scan"
+          currentStep = "Siap memindai repost demo",
+          lastError = null
         )
       )
     }
-    addLog(LogLevel.INFO, "Mode Demo aktif — tekan Scan for Reposts untuk melihat simulasi animasi.")
+    addLog(LogLevel.INFO, "Mode Demo aktif — tekan Scan Semua Repost untuk melihat simulasi animasi 1,000 → 0.")
   }
 
   fun onAuthenticated(username: String, nickname: String = "", avatarUrl: String? = null) {
@@ -150,8 +151,11 @@ object SweepSessionStore {
         ),
         webViewVisible = if (wasNotLoggedIn) false else cur.webViewVisible,
         stats = if (wasNotLoggedIn) {
-          cur.stats.copy(currentAction = "Ready to scan")
-        } else cur.stats
+          cur.stats.copy(
+            currentStep = "Terhubung sebagai @$cleanUser — siap scan",
+            lastError = null
+          )
+        } else cur.stats.copy(lastError = null)
       )
     }
     if (wasNotLoggedIn) {
@@ -185,11 +189,44 @@ object SweepSessionStore {
 
   fun setMode(mode: EngineMode, actionText: String? = null, safetyAlert: SafetyAlert? = null) {
     _state.update { cur ->
+      val clearErr = mode == EngineMode.SCANNING || mode == EngineMode.DELETING || mode == EngineMode.CHECKING_LOGIN
       cur.copy(
         mode = mode,
         safetyAlert = safetyAlert,
-        stats = if (actionText != null) cur.stats.copy(currentAction = actionText) else cur.stats
+        stats = cur.stats.copy(
+          currentStep = actionText ?: cur.stats.currentStep,
+          lastError = if (clearErr) null else cur.stats.lastError
+        )
       )
+    }
+  }
+
+  fun updateStep(step: String) {
+    _state.update { cur ->
+      cur.copy(
+        stats = cur.stats.copy(currentStep = step)
+      )
+    }
+  }
+
+  fun setError(message: String) {
+    _state.update { cur ->
+      cur.copy(
+        mode = EngineMode.IDLE,
+        stats = cur.stats.copy(
+          currentDelayMs = 0L,
+          cooldownActive = false,
+          activeRemovingId = null,
+          currentStep = message,
+          lastError = message
+        )
+      )
+    }
+  }
+
+  fun clearError() {
+    _state.update { cur ->
+      cur.copy(stats = cur.stats.copy(lastError = null))
     }
   }
 
@@ -226,7 +263,8 @@ object SweepSessionStore {
         recentlyCleaned = emptyList(),
         stats = SweepStats(
           totalCleanedAllTime = cur.stats.totalCleanedAllTime,
-          currentAction = "Scanning reposts..."
+          currentStep = "Menghubungkan ke profil TikTok...",
+          lastError = null
         )
       )
     }
@@ -258,7 +296,10 @@ object SweepSessionStore {
       cur.copy(
         items = merged,
         stats = recomputeStats(
-          cur.stats.copy(currentAction = "Reposts Found"),
+          cur.stats.copy(
+            currentStep = "Memindai: ${merged.size} repost ditemukan...",
+            lastError = null
+          ),
           merged
         )
       )
@@ -269,14 +310,14 @@ object SweepSessionStore {
     _state.update { cur ->
       val total = cur.items.size
       val action = when {
-        stoppedEarly -> "Scan stopped ($total found)"
-        total == 0 -> "No reposts found"
-        else -> "Reposts Found"
+        stoppedEarly -> "Scan dihentikan ($total repost ditemukan)"
+        total == 0 -> "Tidak ada video repost di akun ini"
+        else -> "$total repost siap dibersihkan"
       }
       cur.copy(
         mode = EngineMode.IDLE,
         hasCompletedScan = true,
-        stats = recomputeStats(cur.stats.copy(currentAction = action), cur.items)
+        stats = recomputeStats(cur.stats.copy(currentStep = action, lastError = null), cur.items)
       )
     }
   }
@@ -350,7 +391,7 @@ object SweepSessionStore {
           totalCleanedAllTime = nextTotalCleaned,
           activeRemovingId = null,
           currentVideoLabel = updatedRecord.author.ifEmpty { updatedRecord.id },
-          currentAction = "Reposts Left"
+          currentStep = "Menghapus @${updatedRecord.author.ifEmpty { updatedRecord.id }}"
         ),
         list
       )
@@ -370,14 +411,14 @@ object SweepSessionStore {
       )
       val allDone = !stoppedByUser && nextStats.remaining == 0 && nextStats.totalScanned > 0
       val msg = when {
-        allDone -> "All Reposts Cleared!"
-        stoppedByUser -> "Stopped (${nextStats.remaining} left)"
-        else -> "Finished (${nextStats.remaining} left)"
+        allDone -> "Semua repost berhasil dibersihkan!"
+        stoppedByUser -> "Dihentikan (${nextStats.remaining} tersisa)"
+        else -> "Selesai (${nextStats.remaining} tersisa)"
       }
       cur.copy(
         mode = if (allDone) EngineMode.COMPLETED else EngineMode.IDLE,
         safetyAlert = null,
-        stats = nextStats.copy(currentAction = msg)
+        stats = nextStats.copy(currentStep = msg)
       )
     }
   }

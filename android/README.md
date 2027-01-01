@@ -1,20 +1,21 @@
-# RepostSweep Android v3.0 — TikTok Repost Cleaner
+# Unreel Android v4.0 — TikTok Repost Manager
 
-Aplikasi Android modern bergaya **Pitch-Black OLED + Electric Violet Glow** dengan full animasi (**Kotlin + Jetpack Compose Material 3 + Coil Thumbnails + Full-Viewport TikTok WebView**).
+Aplikasi Android original bergaya **Midnight Aurora Bento** dengan **Floating Pill Navigation Dock**, custom vector icon **Unreel**, dan engine otomatisasi TikTok Web 2026 (**Kotlin + Jetpack Compose Material 3 + Coil + Full-Viewport TikTok WebView**).
 
-## Fitur Utama v3.0
+## Pembaruan Utama v4.0
 
-- **Desain Modern Full Animasi:**
-  - Giant display counter (`0` hollow outlined → rolling bold countdown **`1,000 → 999 → ... → 0`**).
-  - **2-Column Cascading Video Mosaic** animasi saat scan & menampilkan total repost yang ditemukan.
-  - **Animated Sliding Video Feed Cards** saat menghapus — menampilkan **thumbnail video asli**, nama kreator, deskripsi, tahun, dan tanda centang violet (`✓`) yang bergeser halus setiap 1 repost terhapus.
-  - Tombol pil violet bercahaya (*glowing CTA*) yang beradaptasi otomatis (`Scan for Reposts` → `Checking login...` → `Remove N Reposts` → `Pause / Stop`).
-- **Koneksi & Penghapusan Nyata di WebView Full-Viewport:**
-  - Opsi login lengkap di dalam app (**Kode QR**, Google / Facebook / LINE / Apple, Nomor HP / Email / Username) + **Mode Demo (1,000 → 0)**.
-  - Mengambil akun asli (`@username` & avatar) lewat sesi terautentikasi TikTok (`/passport/web/account/info/`).
-  - WebView selalu dirender di *full viewport* di belakang UI (tidak 1px), sehingga grid Repost desktop TikTok, lazy-scroll pagination, thumbnail, dan tombol *Remove repost* bekerja penuh.
-  - Tanpa izin `AccessibilityService` (hanya `INTERNET` & `ACCESS_NETWORK_STATE`) — aman di-install langsung tanpa blokir Play Protect.
-- **Export CSV/JSON & Log Out Bersih:** Ketuk pil `✓ X cleaned >` untuk melihat riwayat & export CSV/JSON, atau ikon Gerigi (`⚙`) untuk pengaturan anti-limit, live log, dan **Log Out**.
+- **Identitas & Desain Original (`Unreel`):**
+  - Logo vektor adaptif original berbentuk pita *U-loop* unwinding (Cyan `#00E5FF` + Cobalt `#2E6BFF` + Coral `#FF3B6B`).
+  - Tema **Midnight Aurora Slate** (`#070B14`) dengan *drifting aurora orbs*, **Orbital Telemetry Radar**, **Split Bento Countdown Card (`1,000 → 0`)** dengan *circular progress ring*, serta **Floating Glass Pill Dock** (`Beranda`, `Daftar`, `Akun`).
+  - Kartu aktivitas video beranimasi (`animateItem`) dengan thumbnail asli, badge centang Mint (`✓`), dan pencarian/filter lengkap di tab `Daftar`.
+- **Engine Scan & Hapus TikTok 2026 (Cepat & Transparan):**
+  - Deteksi akun terautentikasi lewat `/passport/web/account/info/?aid=1988` + hydration JSON + navigasi profil ber-header Desktop Client Hints.
+  - Menunggu hidrasi tab Repost & skeleton loader grid secara cerdas, plus **passive hook** `/api/repost/item_list` untuk mengambil thumbnail, caption, dan tahun video.
+  - Menggunakan selector **TikTok Web Cinema Mode 2026** (`[data-e2e="repost-action-tag"]` & `[data-e2e="cinema-mode-exit"]`) dengan verifikasi hilangnya `[data-e2e="repost-tag"]` dan fallback Share → Remove Repost.
+  - **Live Status Banner & Watchdog 28 detik:** selalu menampilkan tahapan scan secara langsung (`Membuka profil...` → `Mencari tab Repost...` → `Memindai...`) lengkap dengan pintasan 1-ketuk **Lihat Browser TikTok** jika butuh verifikasi CAPTCHA.
+- **Keamanan & Privasi:**
+  - Tanpa izin `AccessibilityService` (hanya `INTERNET` & `ACCESS_NETWORK_STATE`) — aman di-install langsung.
+  - Login resmi via **Kode QR**, Google/Facebook/Lainnya, atau HP/Email, plus tombol **Log Out** bersih yang menghapus seluruh cookies, cache, dan WebStorage.
 
 ## Build & Test
 

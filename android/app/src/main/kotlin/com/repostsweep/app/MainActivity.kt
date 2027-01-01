@@ -12,7 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.repostsweep.app.ui.main.MainScreen
 import com.repostsweep.app.ui.main.MainScreenViewModel
-import com.repostsweep.app.ui.theme.RepostSweepTheme
+import com.repostsweep.app.ui.theme.UnreelTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -23,11 +23,11 @@ class MainActivity : ComponentActivity() {
 
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
+      navigationBarStyle = SystemBarStyle.dark(0xFF070B14.toInt())
     )
 
     setContent {
-      RepostSweepTheme {
+      UnreelTheme {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background

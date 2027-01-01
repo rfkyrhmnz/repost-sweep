@@ -108,12 +108,12 @@ class MainScreenViewModel : ViewModel() {
     if (uiState.value.authState == AuthState.DEMO_MODE) {
       if (mode == EngineMode.DELETING) {
         demoPaused = true
-        SweepSessionStore.setMode(EngineMode.PAUSED, "Paused")
-        SweepSessionStore.addLog(LogLevel.WARN, "[Demo] Paused.")
+        SweepSessionStore.setMode(EngineMode.PAUSED, "Proses dijeda")
+        SweepSessionStore.addLog(LogLevel.WARN, "[Demo] Dijeda.")
       } else if (mode == EngineMode.PAUSED) {
         demoPaused = false
-        SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left")
-        SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Resumed.")
+        SweepSessionStore.setMode(EngineMode.DELETING, "Melanjutkan penghapusan...")
+        SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Dilanjutkan.")
       }
       return
     }
@@ -145,7 +145,7 @@ class MainScreenViewModel : ViewModel() {
   private fun runDemoScan() {
     demoJob?.cancel()
     demoPaused = false
-    SweepSessionStore.setMode(EngineMode.CHECKING_LOGIN, "Checking login...")
+    SweepSessionStore.setMode(EngineMode.CHECKING_LOGIN, "Memeriksa sesi @demo_user...")
 
     val sampleAuthors = listOf(
       "whiteline", "applepieandelmo", "kuliner_nusantara", "tech_indonesia",
@@ -162,9 +162,11 @@ class MainScreenViewModel : ViewModel() {
     )
 
     demoJob = viewModelScope.launch {
-      delay(450L)
+      delay(350L)
       SweepSessionStore.prepareNewScan()
-      SweepSessionStore.addLog(LogLevel.SCAN, "[Demo] Scanning @demo_user reposts...")
+      SweepSessionStore.updateStep("Membuka tab Repost di @demo_user...")
+      SweepSessionStore.addLog(LogLevel.SCAN, "[Demo] Membuka tab Repost @demo_user...")
+      delay(350L)
 
       val totalDemo = 1000
       val batchSize = 50
@@ -194,7 +196,7 @@ class MainScreenViewModel : ViewModel() {
       }
 
       SweepSessionStore.completeScan(stoppedEarly = false)
-      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Scan complete — 1,000 reposts found.")
+      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Scan selesai — 1,000 repost ditemukan.")
     }
   }
 
@@ -202,8 +204,8 @@ class MainScreenViewModel : ViewModel() {
     demoJob?.cancel()
     demoPaused = false
     SweepSessionStore.resetDryRunItems()
-    SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left")
-    SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Removing 1,000 → 0 reposts...")
+    SweepSessionStore.setMode(EngineMode.DELETING, "Menghapus 1,000 repost...")
+    SweepSessionStore.addLog(LogLevel.INFO, "[Demo] Menghapus 1,000 → 0 repost...")
 
     demoJob = viewModelScope.launch {
       val settings = uiState.value.settings
@@ -231,7 +233,7 @@ class MainScreenViewModel : ViewModel() {
       }
 
       SweepSessionStore.finishDeletion(stoppedByUser = false)
-      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] All reposts cleared (0 left)!")
+      SweepSessionStore.addLog(LogLevel.SUCCESS, "[Demo] Semua repost berhasil dibersihkan (0 tersisa)!")
     }
   }
 

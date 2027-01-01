@@ -14,22 +14,22 @@ enum class LoginMethod(
   val url: String
 ) {
   QR_CODE(
-    title = "Login dengan Kode QR",
-    subtitle = "Scan QR langsung dari aplikasi TikTok",
+    title = "Scan Kode QR TikTok",
+    subtitle = "Scan QR langsung dari aplikasi TikTok kamu",
     badge = "Tercepat",
     url = "https://www.tiktok.com/login/qrcode"
   ),
-  PHONE_OR_EMAIL(
-    title = "Nomor HP / Email / Username",
-    subtitle = "Masuk memakai akun & kode verifikasi",
-    badge = null,
-    url = "https://www.tiktok.com/login/phone-or-email/email"
-  ),
   ALL_OPTIONS(
     title = "Google / Facebook / Lainnya",
-    subtitle = "Semua opsi login resmi di halaman TikTok",
+    subtitle = "Buka semua pilihan login resmi di halaman TikTok",
     badge = null,
     url = "https://www.tiktok.com/login"
+  ),
+  PHONE_OR_EMAIL(
+    title = "Nomor HP / Email / Username",
+    subtitle = "Masuk memakai akun & kode verifikasi OTP",
+    badge = null,
+    url = "https://www.tiktok.com/login/phone-or-email/email"
   )
 }
 
@@ -129,7 +129,8 @@ data class SweepStats(
   val cooldownActive: Boolean = false,
   val activeRemovingId: String? = null,
   val currentVideoLabel: String = "",
-  val currentAction: String = "Ready to scan"
+  val currentStep: String = "Siap memindai repost kamu",
+  val lastError: String? = null
 )
 
 data class SweepUiState(

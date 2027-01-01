@@ -27,15 +27,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Persistent full-viewport TikTok WebView controller.
- * IMPORTANT: Always mounted at full screen size (never 1dp!) behind the Compose UI
- * so TikTok's Desktop Reposts grid renders real cards, thumbnails, and scrolls reliably!
+ * Full-viewport persistent TikTok WebView controller for Unreel.
+ * Includes a hard scan watchdog so scanning NEVER hangs silently without feedback!
  */
 class TikTokWebViewController(context: Context) {
 
   private val mainHandler = Handler(Looper.getMainLooper())
-  private var pendingScanAfterNav = false
+  private var pendingActionAfterNav: String? = null // "scan" or "delete"
+  private var pendingDeleteSettings: SweepSettings? = null
+  private var profileRedirectCount = 0
   private var loginPollRunnable: Runnable? = null
+  private var scanWatchdogRunnable: Runnable? = null
 
   val webView: WebView = createConfiguredWebView(context)
 
@@ -61,7 +63,7 @@ class TikTokWebViewController(context: Context) {
       cm.setAcceptCookie(true)
       cm.setAcceptThirdPartyCookies(this, true)
 
-      addJavascriptInterface(NativeBridge(), "RepostSweepNative")
+      addJavascriptInterface(NativeBridge(), "UnreelNative")
 
       webChromeClient = WebChromeClient()
       webViewClient = object : WebViewClient() {
@@ -100,9 +102,18 @@ class TikTokWebViewController(context: Context) {
             }
             injectBootstrapScript()
             checkCookiesForAutoLogin(url)
-            if (pendingScanAfterNav && !TikTokSessionHelper.isLoginUrl(url)) {
-              pendingScanAfterNav = false
-              mainHandler.postDelayed({ executeStartScanJs() }, 1600L)
+            if (pendingActionAfterNav != null && !TikTokSessionHelper.isLoginUrl(url)) {
+              val action = pendingActionAfterNav
+              pendingActionAfterNav = null
+              if (action == "scan") {
+                SweepSessionStore.updateStep("Profil terbuka — mencari tab Repost...")
+                mainHandler.postDelayed({ executeStartScanJs() }, 1200L)
+              } else if (action == "delete") {
+                val cfg = pendingDeleteSettings ?: SweepSessionStore.state.value.settings
+                pendingDeleteSettings = null
+                SweepSessionStore.updateStep("Profil terbuka — melanjutkan penghapusan...")
+                mainHandler.postDelayed({ startDeleteAll(cfg) }, 1200L)
+              }
             }
           }
         }
@@ -131,6 +142,7 @@ class TikTokWebViewController(context: Context) {
         username = SweepSessionStore.state.value.account?.username ?: "tiktok_user"
       )
       mainHandler.post {
+        webView.setInitialScale(0)
         webView.loadUrl("https://www.tiktok.com/", TikTokSessionHelper.DESKTOP_HEADERS)
       }
       return true
@@ -165,44 +177,83 @@ class TikTokWebViewController(context: Context) {
   }
 
   fun startScan() {
-    SweepSessionStore.setMode(EngineMode.CHECKING_LOGIN, "Checking login...")
+    profileRedirectCount = 0
+    SweepSessionStore.setMode(EngineMode.CHECKING_LOGIN, "Memeriksa sesi TikTok...")
     SweepSessionStore.addLog(LogLevel.INFO, "Memeriksa sesi login TikTok...")
+
     mainHandler.post {
       if (!TikTokSessionHelper.hasStoredTikTokSession()) {
-        SweepSessionStore.setMode(EngineMode.IDLE, "Ready to scan")
-        SweepSessionStore.addLog(LogLevel.WARN, "Sesi login TikTok tidak ditemukan. Silakan Connect ulang.")
+        SweepSessionStore.setMode(EngineMode.IDLE, "Sesi belum login — klik Hubungkan Akun")
+        SweepSessionStore.addLog(LogLevel.WARN, "Sesi login TikTok tidak ditemukan.")
         return@post
       }
+
       SweepSessionStore.prepareNewScan()
+      armScanWatchdog()
+
       val currentUrl = webView.url ?: ""
       val handle = SweepSessionStore.state.value.account?.username
-      val targetProfile = if (!handle.isNullOrBlank() && handle != "tiktok_user") {
-        "https://www.tiktok.com/@$handle"
-      } else {
-        "https://www.tiktok.com/"
-      }
+      val hasRealHandle = !handle.isNullOrBlank() && handle != "tiktok_user"
+      val targetProfile = if (hasRealHandle) "https://www.tiktok.com/@$handle" else "https://www.tiktok.com/"
 
-      if (!TikTokSessionHelper.isTikTokDomain(currentUrl) || TikTokSessionHelper.isLoginUrl(currentUrl)) {
-        pendingScanAfterNav = true
+      val alreadyOnOwnProfile = hasRealHandle &&
+        currentUrl.lowercase().contains("/@${handle!!.lowercase()}")
+
+      if (!alreadyOnOwnProfile) {
+        pendingActionAfterNav = "scan"
+        SweepSessionStore.updateStep(
+          if (hasRealHandle) "Membuka profil @$handle..." else "Membuka TikTok untuk deteksi profil..."
+        )
         webView.loadUrl(targetProfile, TikTokSessionHelper.DESKTOP_HEADERS)
       } else {
+        SweepSessionStore.updateStep("Memindai tab Repost di @$handle...")
         webView.evaluateJavascript(TikTokScripts.FORCE_DESKTOP_VIEWPORT_JS, null)
         injectBootstrapScript()
-        mainHandler.postDelayed({ executeStartScanJs() }, 500L)
+        mainHandler.postDelayed({ executeStartScanJs() }, 450L)
       }
     }
   }
 
+  /**
+   * Safety watchdog: if 28 seconds pass during scan with 0 progress & no items found,
+   * automatically surfaces a helpful diagnostic message so the user is NEVER left staring at a stuck spinner.
+   */
+  private fun armScanWatchdog() {
+    cancelScanWatchdog()
+    val r = Runnable {
+      val cur = SweepSessionStore.state.value
+      if (cur.mode == EngineMode.SCANNING && cur.items.isEmpty()) {
+        pendingActionAfterNav = null
+        webView.evaluateJavascript("if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.stop(); }", null)
+        SweepSessionStore.setError(
+          "Scan terlalu lama tanpa hasil (kemungkinan TikTok meminta verifikasi / profil belum termuat). Ketuk 'Buka Browser' untuk cek langsung halaman TikTok lalu Scan lagi."
+        )
+        SweepSessionStore.addLog(
+          LogLevel.WARN,
+          "Watchdog timeout (28d): buka Browser TikTok untuk memeriksa apakah ada CAPTCHA atau halaman profil belum terbuka."
+        )
+      }
+    }
+    scanWatchdogRunnable = r
+    mainHandler.postDelayed(r, 28_000L)
+  }
+
+  private fun cancelScanWatchdog() {
+    scanWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+    scanWatchdogRunnable = null
+  }
+
   private fun executeStartScanJs() {
     webView.evaluateJavascript(
-      "if(window.__RS_ENGINE__){ window.__RS_ENGINE__.startScan(); }",
+      "if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.startScan(); }",
       null
     )
   }
 
   fun startDeleteAll(settings: SweepSettings) {
+    cancelScanWatchdog()
     SweepSessionStore.resetDryRunItems()
-    SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left")
+    SweepSessionStore.setMode(EngineMode.DELETING, "Menyiapkan penghapusan repost...")
     SweepSessionStore.addLog(
       LogLevel.INFO,
       if (settings.dryRun) "[Simulasi] Memulai hapus repost..." else "Memulai hapus repost (jeda ${settings.minDelaySec}–${settings.maxDelaySec}d)..."
@@ -224,7 +275,7 @@ class TikTokWebViewController(context: Context) {
       injectBootstrapScript()
       mainHandler.postDelayed({
         webView.evaluateJavascript(
-          "if(window.__RS_ENGINE__){ window.__RS_ENGINE__.startDelete($escaped); }",
+          "if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.startDelete($escaped); }",
           null
         )
       }, 450L)
@@ -232,35 +283,39 @@ class TikTokWebViewController(context: Context) {
   }
 
   fun pause() {
-    SweepSessionStore.setMode(EngineMode.PAUSED, "Paused")
+    SweepSessionStore.setMode(EngineMode.PAUSED, "Proses dijeda")
     SweepSessionStore.addLog(LogLevel.WARN, "Proses dijeda.")
     mainHandler.post {
-      webView.evaluateJavascript("if(window.__RS_ENGINE__){ window.__RS_ENGINE__.pause(); }", null)
+      webView.evaluateJavascript("if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.pause(); }", null)
     }
   }
 
   fun resume() {
     SweepSessionStore.setWebViewVisible(false)
-    SweepSessionStore.setMode(EngineMode.DELETING, "Reposts Left", safetyAlert = null)
+    SweepSessionStore.setMode(EngineMode.DELETING, "Melanjutkan penghapusan...", safetyAlert = null)
     SweepSessionStore.addLog(LogLevel.INFO, "Melanjutkan proses hapus repost...")
     mainHandler.post {
-      webView.evaluateJavascript("if(window.__RS_ENGINE__){ window.__RS_ENGINE__.resume(); }", null)
+      webView.evaluateJavascript("if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.resume(); }", null)
     }
   }
 
   fun stop() {
-    pendingScanAfterNav = false
+    cancelScanWatchdog()
+    pendingActionAfterNav = null
+    pendingDeleteSettings = null
     SweepSessionStore.addLog(LogLevel.WARN, "Menghentikan proses...")
     mainHandler.post {
-      webView.evaluateJavascript("if(window.__RS_ENGINE__){ window.__RS_ENGINE__.stop(); }", null)
+      webView.evaluateJavascript("if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.stop(); }", null)
     }
   }
 
   fun logout(onFinished: () -> Unit = {}) {
+    cancelScanWatchdog()
     stopLoginCookiePolling()
-    pendingScanAfterNav = false
+    pendingActionAfterNav = null
+    pendingDeleteSettings = null
     mainHandler.post {
-      webView.evaluateJavascript("if(window.__RS_ENGINE__){ window.__RS_ENGINE__.stop(); }", null)
+      webView.evaluateJavascript("if(window.__UNREEL_ENGINE__){ window.__UNREEL_ENGINE__.stop(); }", null)
       TikTokSessionHelper.clearAllSessionData(webView) {
         SweepSessionStore.completeLogout()
         onFinished()
@@ -269,10 +324,11 @@ class TikTokWebViewController(context: Context) {
   }
 
   fun destroy() {
+    cancelScanWatchdog()
     stopLoginCookiePolling()
     mainHandler.post {
       webView.stopLoading()
-      webView.removeJavascriptInterface("RepostSweepNative")
+      webView.removeJavascriptInterface("UnreelNative")
       webView.destroy()
     }
   }
@@ -293,7 +349,6 @@ class TikTokWebViewController(context: Context) {
       )
       mainHandler.post {
         webView.setInitialScale(0)
-        // Load tiktok.com so /passport/web/account/info/ captures real @username & avatar right away!
         if (TikTokSessionHelper.isLoginUrl(url)) {
           webView.loadUrl("https://www.tiktok.com/", TikTokSessionHelper.DESKTOP_HEADERS)
         } else {
@@ -339,6 +394,11 @@ class TikTokWebViewController(context: Context) {
   private inner class NativeBridge {
 
     @JavascriptInterface
+    fun onStep(text: String) {
+      SweepSessionStore.updateStep(text)
+    }
+
+    @JavascriptInterface
     fun onAccountJson(jsonStr: String) {
       runCatching {
         val obj = JSONObject(jsonStr)
@@ -355,6 +415,7 @@ class TikTokWebViewController(context: Context) {
 
     @JavascriptInterface
     fun onScanBatchJson(jsonStr: String) {
+      cancelScanWatchdog()
       runCatching {
         val arr = JSONArray(jsonStr)
         val batch = buildList(arr.length()) {
@@ -387,6 +448,7 @@ class TikTokWebViewController(context: Context) {
 
     @JavascriptInterface
     fun onScanComplete(total: Int, stoppedEarly: Boolean) {
+      cancelScanWatchdog()
       SweepSessionStore.completeScan(stoppedEarly)
       SweepSessionStore.addLog(
         if (stoppedEarly) LogLevel.WARN else LogLevel.SUCCESS,
@@ -423,15 +485,16 @@ class TikTokWebViewController(context: Context) {
 
     @JavascriptInterface
     fun onSafetyPause(type: String, message: String) {
+      cancelScanWatchdog()
       val alertType = if (type == "rate_limit") SafetyAlertType.RATE_LIMIT else SafetyAlertType.CAPTCHA
       SweepSessionStore.setMode(
         EngineMode.CAPTCHA_PAUSED,
-        actionText = if (alertType == SafetyAlertType.CAPTCHA) "Verification needed" else "Rate limit paused",
+        actionText = if (alertType == SafetyAlertType.CAPTCHA) "Selesaikan verifikasi di browser" else "Dijeda: rate limit",
         safetyAlert = SafetyAlert(alertType, message)
       )
       SweepSessionStore.addLog(LogLevel.WARN, message)
       if (alertType == SafetyAlertType.CAPTCHA) {
-        SweepSessionStore.setWebViewVisible(true, "tiktok.com")
+        SweepSessionStore.setWebViewVisible(true, "Verifikasi TikTok")
       }
     }
 
@@ -447,11 +510,24 @@ class TikTokWebViewController(context: Context) {
 
     @JavascriptInterface
     fun onError(phase: String, message: String) {
-      if (message == "NAVIGATING_PROFILE") {
-        pendingScanAfterNav = true
-        return
+      if (message.startsWith("NAVIGATING_PROFILE")) {
+        profileRedirectCount++
+        if (profileRedirectCount <= 2) {
+          val targetHandle = message.substringAfter("NAVIGATING_PROFILE:", "").trim()
+          pendingActionAfterNav = if (phase == "delete") "delete" else "scan"
+          if (phase == "delete") {
+            pendingDeleteSettings = SweepSessionStore.state.value.settings
+          }
+          if (targetHandle.isNotEmpty()) {
+            mainHandler.post {
+              webView.loadUrl("https://www.tiktok.com/@$targetHandle", TikTokSessionHelper.DESKTOP_HEADERS)
+            }
+          }
+          return
+        }
       }
-      SweepSessionStore.setMode(EngineMode.IDLE, "Perlu cek browser")
+      cancelScanWatchdog()
+      SweepSessionStore.setError(message)
       SweepSessionStore.addLog(LogLevel.ERROR, "[$phase] $message")
     }
 

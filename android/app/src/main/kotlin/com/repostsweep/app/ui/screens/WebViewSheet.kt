@@ -1,6 +1,7 @@
 package com.repostsweep.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,18 +40,19 @@ import androidx.compose.ui.unit.sp
 import com.repostsweep.app.model.AuthState
 import com.repostsweep.app.model.EngineMode
 import com.repostsweep.app.model.SweepUiState
-import com.repostsweep.app.ui.theme.OledBlack
-import com.repostsweep.app.ui.theme.StatusAmber
-import com.repostsweep.app.ui.theme.StatusAmberSoft
-import com.repostsweep.app.ui.theme.StatusGreen
-import com.repostsweep.app.ui.theme.SurfaceElevated
-import com.repostsweep.app.ui.theme.TextMuted
-import com.repostsweep.app.ui.theme.TextOffWhite
-import com.repostsweep.app.ui.theme.VioletGlow
+import com.repostsweep.app.ui.theme.AuroraAmber
+import com.repostsweep.app.ui.theme.AuroraAmberSoft
+import com.repostsweep.app.ui.theme.AuroraBorder
+import com.repostsweep.app.ui.theme.AuroraElevated
+import com.repostsweep.app.ui.theme.AuroraMidnight
+import com.repostsweep.app.ui.theme.AuroraMint
+import com.repostsweep.app.ui.theme.InkMuted
+import com.repostsweep.app.ui.theme.InkPrimary
+import com.repostsweep.app.ui.theme.UnreelCobalt
+import com.repostsweep.app.ui.theme.UnreelCyan
 
 /**
- * Sleek OLED Dark WebView chrome matching the clean `🔒 tiktok.com` +
- * "RepostSweep never sees your password" header from the reference flow.
+ * Midnight Aurora WebView chrome for TikTok Login, live inspection, and manual CAPTCHA resolution.
  */
 @Composable
 fun WebViewChromeHeader(
@@ -63,7 +65,7 @@ fun WebViewChromeHeader(
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .background(OledBlack)
+      .background(AuroraMidnight)
       .statusBarsPadding()
   ) {
     Row(
@@ -73,72 +75,75 @@ fun WebViewChromeHeader(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
-      // Circular Dark Close Button
+      // Close Button
       Box(
         modifier = Modifier
           .size(38.dp)
           .clip(CircleShape)
-          .background(SurfaceElevated)
+          .background(AuroraElevated)
+          .border(1.dp, AuroraBorder, CircleShape)
           .clickable(onClick = onClose),
         contentAlignment = Alignment.Center
       ) {
         Icon(
           imageVector = Icons.Rounded.Close,
           contentDescription = "Tutup",
-          tint = TextOffWhite,
+          tint = InkPrimary,
           modifier = Modifier.size(19.dp)
         )
       }
 
-      // Centered Lock + tiktok.com + Privacy Subtitle
+      // Centered Lock + Domain + Privacy Subtitle
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+        modifier = Modifier
+          .weight(1f)
+          .padding(horizontal = 8.dp)
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Icon(
             imageVector = Icons.Rounded.Lock,
             contentDescription = null,
-            tint = StatusGreen,
+            tint = AuroraMint,
             modifier = Modifier.size(13.dp)
           )
           Spacer(Modifier.width(5.dp))
           Text(
             text = "tiktok.com",
-            color = TextOffWhite,
-            fontWeight = FontWeight.SemiBold,
+            color = InkPrimary,
+            fontWeight = FontWeight.Bold,
             fontSize = 14.5.sp
           )
         }
         Text(
-          text = "RepostSweep never sees your password",
-          color = TextMuted,
+          text = "Unreel tidak pernah melihat password kamu",
+          color = InkMuted,
           fontSize = 11.sp
         )
       }
 
-      // Right Action: Check Login or Reload
+      // Right Action: Verify Login or Reload
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (state.authState == AuthState.LOGGING_IN) {
           Box(
             modifier = Modifier
               .clip(CircleShape)
-              .background(VioletGlow)
+              .background(UnreelCobalt)
               .clickable(onClick = onVerifyLoginNow)
-              .padding(horizontal = 10.dp, vertical = 7.dp)
+              .padding(horizontal = 11.dp, vertical = 7.dp)
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-              Spacer(Modifier.width(3.dp))
-              Text("Done", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+              Spacer(Modifier.width(4.dp))
+              Text("Selesai", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             }
           }
         } else {
           IconButton(onClick = onReload) {
             Icon(
               imageVector = Icons.Rounded.Refresh,
-              contentDescription = "Reload",
-              tint = TextOffWhite,
+              contentDescription = "Muat Ulang",
+              tint = InkPrimary,
               modifier = Modifier.size(20.dp)
             )
           }
@@ -151,7 +156,7 @@ fun WebViewChromeHeader(
         modifier = Modifier
           .fillMaxWidth()
           .height(2.5.dp),
-        color = VioletGlow,
+        color = UnreelCyan,
         trackColor = Color.Transparent
       )
     }
@@ -160,16 +165,16 @@ fun WebViewChromeHeader(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .background(StatusAmberSoft)
+          .background(AuroraAmberSoft)
           .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-          Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = StatusAmber, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = AuroraAmber, modifier = Modifier.size(18.dp))
           Spacer(Modifier.width(8.dp))
           Text(
-            text = "Selesaikan verifikasi di bawah lalu klik Lanjutkan.",
+            text = "Selesaikan verifikasi di bawah lalu ketuk Lanjutkan.",
             color = Color(0xFFFDE68A),
             fontSize = 11.5.sp
           )
@@ -178,7 +183,7 @@ fun WebViewChromeHeader(
         Button(
           onClick = onResumeAfterCaptcha,
           shape = RoundedCornerShape(99.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = StatusAmber, contentColor = OledBlack),
+          colors = ButtonDefaults.buttonColors(containerColor = AuroraAmber, contentColor = AuroraMidnight),
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
           Text("Lanjutkan", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)

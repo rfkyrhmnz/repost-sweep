@@ -20,9 +20,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repostsweep.app.data.SweepLogic
-import com.repostsweep.app.ui.screens.ClearTokHomeScreen
+import com.repostsweep.app.ui.screens.UnreelAppScreen
 import com.repostsweep.app.ui.screens.WebViewChromeHeader
-import com.repostsweep.app.ui.theme.OledBlack
+import com.repostsweep.app.ui.theme.AuroraMidnight
 
 @Composable
 fun MainScreen(
@@ -43,10 +43,10 @@ fun MainScreen(
         val csv = viewModel.buildExportCsv(pendingExportDeletedOnly)
         context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
         viewModel.logExportSuccess("CSV", records.size)
-        Toast.makeText(context, "CSV saved (${records.size} items)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "CSV tersimpan (${records.size} item)", Toast.LENGTH_SHORT).show()
       }.onFailure { err ->
         viewModel.logExportError(err.message ?: "Error")
-        Toast.makeText(context, "Failed to save CSV", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Gagal menyimpan CSV", Toast.LENGTH_SHORT).show()
       }
     }
   }
@@ -60,10 +60,10 @@ fun MainScreen(
         val json = viewModel.buildExportJson(pendingExportDeletedOnly)
         context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
         viewModel.logExportSuccess("JSON", records.size)
-        Toast.makeText(context, "JSON saved (${records.size} items)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "JSON tersimpan (${records.size} item)", Toast.LENGTH_SHORT).show()
       }.onFailure { err ->
         viewModel.logExportError(err.message ?: "Error")
-        Toast.makeText(context, "Failed to save JSON", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Gagal menyimpan JSON", Toast.LENGTH_SHORT).show()
       }
     }
   }
@@ -75,16 +75,14 @@ fun MainScreen(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(OledBlack)
+      .background(AuroraMidnight)
   ) {
-    // 1. CRITICAL FIX: Full-Size Persistent TikTok WebView!
-    // Always rendered at full screen size (NEVER 1dp!) so TikTok's Desktop Reposts grid,
-    // getBoundingClientRect(), lazy scrolling, and thumbnails work 100% reliably behind the UI!
+    // 1. Full-Viewport Persistent TikTok WebView (NEVER 1dp so Reposts grid & Cinema Mode work 100%!)
     Column(
       modifier = Modifier
         .fillMaxSize()
         .zIndex(if (state.webViewVisible) 10f else 0f)
-        .background(OledBlack)
+        .background(AuroraMidnight)
     ) {
       if (state.webViewVisible) {
         WebViewChromeHeader(
@@ -116,15 +114,14 @@ fun MainScreen(
       )
     }
 
-    // 2. Opaque OLED Pitch-Black Animated UI Layer (sits at zIndex 1f over hidden WebView,
-    //    and yields cleanly when WebView jumps to zIndex 10f for Login / CAPTCHA / Browser view)
+    // 2. Opaque Midnight Aurora Animated UI Layer (sits above background WebView at zIndex 1f)
     Box(
       modifier = Modifier
         .fillMaxSize()
         .zIndex(1f)
-        .background(OledBlack)
+        .background(AuroraMidnight)
     ) {
-      ClearTokHomeScreen(
+      UnreelAppScreen(
         state = state,
         onSelectLoginMethod = { viewModel.startLogin(it) },
         onEnterDemoMode = { viewModel.enterDemoMode() },
@@ -148,7 +145,7 @@ fun MainScreen(
           } else {
             pendingExportDeletedOnly = deletedOnly
             val scope = if (deletedOnly) "cleaned" else "all"
-            csvLauncher.launch("tiktok-reposts-$scope-${SweepLogic.exportFileStamp()}.csv")
+            csvLauncher.launch("unreel-reposts-$scope-${SweepLogic.exportFileStamp()}.csv")
           }
         },
         onExportJson = { deletedOnly ->
@@ -158,7 +155,7 @@ fun MainScreen(
           } else {
             pendingExportDeletedOnly = deletedOnly
             val scope = if (deletedOnly) "cleaned" else "all"
-            jsonLauncher.launch("tiktok-reposts-$scope-${SweepLogic.exportFileStamp()}.json")
+            jsonLauncher.launch("unreel-reposts-$scope-${SweepLogic.exportFileStamp()}.json")
           }
         }
       )
