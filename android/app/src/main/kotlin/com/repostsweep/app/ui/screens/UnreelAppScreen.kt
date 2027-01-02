@@ -83,8 +83,8 @@ import com.repostsweep.app.model.RepostRecord
 import com.repostsweep.app.model.RepostStatus
 import com.repostsweep.app.model.SweepUiState
 import com.repostsweep.app.ui.components.DarkGlassPillButton
-import com.repostsweep.app.ui.components.KineticMotionWaveform
 import com.repostsweep.app.ui.components.LiveScanStatusBanner
+import com.repostsweep.app.ui.components.MinimalShimmerBar
 import com.repostsweep.app.ui.components.Mini3DPurpleOrb
 import com.repostsweep.app.ui.components.Unreel3DHeroOrb
 import com.repostsweep.app.ui.components.UnreelLogoMark
@@ -407,6 +407,17 @@ private fun BerandaScreen(
   val pendingActionableCount = state.stats.remaining + state.stats.failed
   val hasItemsReady = state.hasCompletedScan && pendingActionableCount > 0 && !isScanning && !isDeleting && !isCompleted
 
+  if (isScanning) {
+    ScanningBeranda(
+      state = state,
+      canOpenBrowser = canOpenBrowser,
+      onOpenBrowser = onOpenBrowser,
+      onOpenAccountTab = onOpenAccountTab,
+      onStopJob = onStopJob
+    )
+    return
+  }
+
   if (isDeleting) {
     LiveDeletingBeranda(
       state = state,
@@ -621,11 +632,9 @@ private fun BerandaScreen(
         }
 
         isScanning -> {
-          KineticMotionWaveform(active = true, height = 26.dp)
           DarkGlassPillButton(
-            text = "Hentikan pemindaian",
-            textColor = RoseDanger,
-            borderColor = RoseDanger.copy(alpha = 0.50f),
+            text = "Batalkan",
+            textColor = InkSoft,
             onClick = onStopJob
           )
         }
@@ -746,6 +755,165 @@ private fun StepGlassCard(
   }
 }
 
+/**
+ * Dedicated Minimalist & Elegant Scanning View — zero visual noise, calm centered 3D orb,
+ * single smooth-transitioning status line, hairline liquid-light shimmer, and understated cancel pill.
+ */
+@Composable
+private fun ScanningBeranda(
+  state: SweepUiState,
+  canOpenBrowser: Boolean,
+  onOpenBrowser: () -> Unit,
+  onOpenAccountTab: () -> Unit,
+  onStopJob: () -> Unit
+) {
+  val foundCount = state.stats.totalScanned
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .padding(horizontal = 24.dp)
+      .padding(top = 14.dp, bottom = 112.dp),
+    horizontalAlignment = Alignment.CenterHorizontally
+  ) {
+    // Clean minimal top header matching Beranda
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        UnreelLogoMark(size = 28.dp, showBadgeBg = false)
+        Spacer(Modifier.width(9.dp))
+        Text(
+          text = "unreel",
+          color = InkPure,
+          fontFamily = PlusJakartaSans,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 21.sp,
+          letterSpacing = (-0.6).sp
+        )
+      }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        if (canOpenBrowser) {
+          Box(
+            modifier = Modifier
+              .size(38.dp)
+              .clip(CircleShape)
+              .background(GlassCard)
+              .border(1.dp, GlassBorder, CircleShape)
+              .clickable(onClick = onOpenBrowser),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Language,
+              contentDescription = "Browser TikTok",
+              tint = InkSoft,
+              modifier = Modifier.size(18.dp)
+            )
+          }
+        }
+        Row(
+          modifier = Modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(GlassCard)
+            .border(1.dp, GlassBorder, CircleShape)
+            .clickable(onClick = onOpenAccountTab)
+            .padding(horizontal = 12.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Box(
+            modifier = Modifier
+              .size(6.dp)
+              .clip(CircleShape)
+              .background(if (state.authState == AuthState.LOGGED_IN) NeonMint else OrchidGlow)
+          )
+          Spacer(Modifier.width(7.dp))
+          Text(
+            text = if (state.authState == AuthState.DEMO_MODE) "Simulasi" else "@${state.account?.username ?: "tiktok"}",
+            color = InkPure,
+            fontFamily = PlusJakartaSans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+    }
+
+    Spacer(Modifier.weight(1f))
+
+    // Calm centerpiece 3D orb with whisper-thin specular orbital sweep
+    Unreel3DHeroOrb(
+      displayNumber = if (foundCount > 0) foundCount else null,
+      caption = if (foundCount > 0) "repost ditemukan" else "memindai",
+      isAnimating = true,
+      size = 224.dp
+    )
+
+    Spacer(Modifier.height(32.dp))
+
+    // Clean, understated centered typography
+    Text(
+      text = "Memindai repost",
+      color = InkPure,
+      fontFamily = PlusJakartaSans,
+      fontWeight = FontWeight.Bold,
+      fontSize = 23.sp,
+      letterSpacing = (-0.6).sp,
+      textAlign = TextAlign.Center
+    )
+
+    Spacer(Modifier.height(8.dp))
+
+    AnimatedContent(
+      targetState = state.stats.currentStep.ifBlank { "Menghubungkan ke akun TikTok..." },
+      transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
+      label = "scanStepFade"
+    ) { stepText ->
+      Text(
+        text = stepText,
+        color = InkSoft,
+        fontFamily = PlusJakartaSans,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 12.dp)
+      )
+    }
+
+    Spacer(Modifier.height(22.dp))
+
+    // Whisper-thin liquid-light shimmer bar (zero tacky equalizer bars)
+    MinimalShimmerBar(
+      progress = null,
+      active = true,
+      height = 2.5.dp,
+      modifier = Modifier.width(148.dp)
+    )
+
+    Spacer(Modifier.weight(1.2f))
+
+    // Single quiet, refined cancel pill
+    DarkGlassPillButton(
+      text = "Batalkan",
+      textColor = InkSoft,
+      height = 48.dp,
+      onClick = onStopJob,
+      modifier = Modifier.width(180.dp)
+    )
+  }
+}
+
 @Composable
 private fun LiveDeletingBeranda(
   state: SweepUiState,
@@ -829,10 +997,10 @@ private fun LiveDeletingBeranda(
       size = 186.dp
     )
 
-    // Current live step text + sleek equalizer wave
+    // Current live step text + sleek determinate hairline progress bar
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
       modifier = Modifier.fillMaxWidth()
     ) {
       Text(
@@ -844,7 +1012,12 @@ private fun LiveDeletingBeranda(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
-      KineticMotionWaveform(active = !isPaused, height = 20.dp)
+      MinimalShimmerBar(
+        progress = progress,
+        active = !isPaused,
+        height = 3.dp,
+        modifier = Modifier.padding(horizontal = 16.dp)
+      )
     }
 
     // 3-Column Frosted Glass Live Telemetry Strip

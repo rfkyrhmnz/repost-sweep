@@ -293,60 +293,44 @@ fun Unreel3DHeroOrb(
       val maxR = this.size.minDimension / 2f
       val orbR = maxR * 0.59f
 
-      // 3 Delicate Concentric Orbital Rings
-      val r1 = maxR * (0.73f + 0.025f * ringPulse)
-      val r2 = maxR * (0.86f + 0.025f * ringPulse)
+      // 3 Delicate Concentric Orbital Rings (quiet & refined)
+      val r1 = maxR * (0.73f + 0.018f * ringPulse)
+      val r2 = maxR * (0.86f + 0.018f * ringPulse)
       val r3 = maxR * 0.985f
 
-      val ringTint = if (isCompletedClean) NeonMint else OrchidGlow
+      val ringTint = if (isCompletedClean) NeonMint else LavenderSoft
       drawCircle(
-        color = ringTint.copy(alpha = if (isAnimating) 0.28f else 0.15f),
+        color = ringTint.copy(alpha = if (isAnimating) 0.19f else 0.13f),
         radius = r1,
         center = c,
-        style = Stroke(width = 1.dp.toPx())
+        style = Stroke(width = 0.9.dp.toPx())
       )
       drawCircle(
-        color = ringTint.copy(alpha = if (isAnimating) 0.17f else 0.09f),
+        color = ringTint.copy(alpha = if (isAnimating) 0.11f else 0.075f),
         radius = r2,
         center = c,
-        style = Stroke(width = 1.dp.toPx())
+        style = Stroke(width = 0.9.dp.toPx())
       )
       drawCircle(
-        color = ringTint.copy(alpha = 0.055f),
+        color = ringTint.copy(alpha = 0.045f),
         radius = r3,
         center = c,
-        style = Stroke(width = 1.dp.toPx())
+        style = Stroke(width = 0.9.dp.toPx())
       )
-
-      // Subtle orbiting glowing satellite dot on ring 2 when animating
-      if (isAnimating) {
-        val rad = (sweepAngleRot * PI / 180.0).toFloat()
-        val dotCenter = Offset(c.x + r2 * cos(rad), c.y + r2 * sin(rad))
-        drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(MagentaSpark.copy(alpha = 0.85f), Color.Transparent),
-            center = dotCenter,
-            radius = 8.dp.toPx()
-          ),
-          center = dotCenter,
-          radius = 8.dp.toPx()
-        )
-        drawCircle(color = Color.White, radius = 2.4.dp.toPx(), center = dotCenter)
-      }
 
       // Soft ambient drop-bloom behind the 3D sphere
       drawCircle(
         brush = Brush.radialGradient(
           colors = listOf(
-            (if (isCompletedClean) NeonMint else VioletPrimary).copy(alpha = if (isAnimating) 0.54f else 0.38f),
-            (if (isCompletedClean) Color(0xFF059669) else VioletDeep).copy(alpha = 0.16f),
+            (if (isCompletedClean) NeonMint else VioletPrimary).copy(alpha = if (isAnimating) 0.44f else 0.36f),
+            (if (isCompletedClean) Color(0xFF059669) else VioletDeep).copy(alpha = 0.14f),
             Color.Transparent
           ),
           center = c,
-          radius = orbR * 1.56f
+          radius = orbR * 1.54f
         ),
         center = c,
-        radius = orbR * 1.56f
+        radius = orbR * 1.54f
       )
 
       // 3D-Shaded Glossy Sphere Core
@@ -402,36 +386,50 @@ fun Unreel3DHeroOrb(
         style = Stroke(width = 1.25.dp.toPx())
       )
 
-      // Active Progress Arc (Deleting) OR Rotating Energy Arc (Scanning)
+      // Active Progress Arc (Deleting) OR Whisper-Thin Specular Sweep (Scanning)
       val arcR = orbR + 7.dp.toPx()
       if (progressFraction != null) {
         drawArc(
-          color = Color.White.copy(alpha = 0.10f),
+          color = Color.White.copy(alpha = 0.09f),
           startAngle = -90f,
           sweepAngle = 360f,
           useCenter = false,
           topLeft = Offset(c.x - arcR, c.y - arcR),
           size = Size(arcR * 2f, arcR * 2f),
-          style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+          style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
         )
         drawArc(
-          brush = Brush.sweepGradient(listOf(VioletPrimary, OrchidGlow, MagentaSpark, NeonMint)),
+          brush = Brush.sweepGradient(listOf(VioletPrimary, OrchidGlow, LavenderSoft, NeonMint)),
           startAngle = -90f,
           sweepAngle = (animatedProgress * 360f).coerceAtLeast(8f),
           useCenter = false,
           topLeft = Offset(c.x - arcR, c.y - arcR),
           size = Size(arcR * 2f, arcR * 2f),
-          style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+          style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
       } else if (isAnimating) {
         drawArc(
-          brush = Brush.sweepGradient(listOf(Color.Transparent, OrchidGlow, MagentaSpark)),
-          startAngle = sweepAngleRot,
-          sweepAngle = 115f,
+          color = Color.White.copy(alpha = 0.07f),
+          startAngle = 0f,
+          sweepAngle = 360f,
           useCenter = false,
           topLeft = Offset(c.x - arcR, c.y - arcR),
           size = Size(arcR * 2f, arcR * 2f),
-          style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+          style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+          brush = Brush.sweepGradient(
+            0.0f to Color.Transparent,
+            0.55f to OrchidGlow.copy(alpha = 0.35f),
+            0.85f to LavenderSoft.copy(alpha = 0.85f),
+            1.0f to Color.White
+          ),
+          startAngle = sweepAngleRot,
+          sweepAngle = 92f,
+          useCenter = false,
+          topLeft = Offset(c.x - arcR, c.y - arcR),
+          size = Size(arcR * 2f, arcR * 2f),
+          style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
         )
       }
     }
@@ -511,6 +509,76 @@ fun Mini3DPurpleOrb(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.ExtraBold,
         fontSize = (size.value * 0.30f).sp
+      )
+    }
+  }
+}
+
+/**
+ * Ultra-refined liquid-light shimmer hairline (Apple / Linear minimalism).
+ * Pass `progress = null` for calm indeterminate scanning shimmer, or `0f..1f` for determinate progress.
+ */
+@Composable
+fun MinimalShimmerBar(
+  progress: Float? = null,
+  active: Boolean = true,
+  height: Dp = 3.dp,
+  modifier: Modifier = Modifier
+) {
+  val inf = rememberInfiniteTransition(label = "minimalShimmer")
+  val travel by inf.animateFloat(
+    initialValue = -0.35f,
+    targetValue = 1.35f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = 1650, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "shimmerTravel"
+  )
+  val animatedProgress by animateFloatAsState(
+    targetValue = (progress ?: 0f).coerceIn(0f, 1f),
+    animationSpec = tween(220, easing = FastOutSlowInEasing),
+    label = "barProgress"
+  )
+
+  Canvas(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(height)
+      .clip(CircleShape)
+  ) {
+    val w = size.width
+    val h = size.height
+    val r = CornerRadius(h / 2f, h / 2f)
+
+    // Quiet dark-glass hairline track
+    drawRoundRect(
+      color = Color.White.copy(alpha = 0.08f),
+      size = Size(w, h),
+      cornerRadius = r
+    )
+
+    if (progress != null) {
+      val fillW = (w * animatedProgress).coerceAtLeast(if (animatedProgress > 0f) h else 0f)
+      if (fillW > 0f) {
+        drawRoundRect(
+          brush = Brush.horizontalGradient(listOf(VioletPrimary, OrchidGlow, NeonMint)),
+          size = Size(fillW, h),
+          cornerRadius = r
+        )
+      }
+    } else if (active) {
+      val segW = w * 0.36f
+      val startX = w * travel - segW / 2f
+      drawRoundRect(
+        brush = Brush.horizontalGradient(
+          colors = listOf(Color.Transparent, VioletPrimary.copy(alpha = 0.7f), LavenderSoft, VioletPrimary.copy(alpha = 0.7f), Color.Transparent),
+          startX = startX,
+          endX = startX + segW
+        ),
+        topLeft = Offset(startX, 0f),
+        size = Size(segW, h),
+        cornerRadius = r
       )
     }
   }

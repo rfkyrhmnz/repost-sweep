@@ -94,6 +94,43 @@ fun BerandaPreview() {
 }
 
 @Preview(
+  name = "Scanning",
+  showBackground = true,
+  backgroundColor = 0xFF050508,
+  widthDp = 412,
+  heightDp = 915
+)
+@Composable
+fun ScanningPreview() {
+  UnreelTheme {
+    UnreelAppScreen(
+      state = SweepUiState(
+        authState = AuthState.LOGGED_IN,
+        account = TikTokAccount(username = "zrfkyyy", nickname = "Rifky"),
+        mode = EngineMode.SCANNING,
+        items = samplePreviewItems,
+        stats = SweepStats(
+          totalScanned = 32,
+          remaining = 32,
+          currentStep = "Memindai daftar repost langsung dari server..."
+        )
+      ),
+      onSelectLoginMethod = {},
+      onEnterDemoMode = {},
+      onStartScan = {},
+      onStartDeleteAll = {},
+      onPauseResume = {},
+      onStopJob = {},
+      onOpenBrowser = {},
+      onLogout = {},
+      onDismissCleanAlert = {},
+      onClearLogs = {},
+      initialTabIndex = 0
+    )
+  }
+}
+
+@Preview(
   name = "Live Deleting",
   showBackground = true,
   backgroundColor = 0xFF050508,
