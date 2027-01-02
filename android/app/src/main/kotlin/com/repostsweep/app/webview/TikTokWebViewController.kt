@@ -538,8 +538,8 @@ class TikTokWebViewController(context: Context) {
 
     @JavascriptInterface
     fun onDeletePhaseDone(phase: String, deletedInPass: Int, failedInPass: Int) {
-      // Prevent infinite reload loops if TikTok's server refuses to remove ghost items
-      if (deletedInPass == 0 || finalCheckCount >= 3) {
+      // Prevent infinite reload loops only if zero progress or >6 full reload cycles
+      if (deletedInPass == 0 || finalCheckCount >= 6) {
         SweepSessionStore.finishDeletion(
           stoppedByUser = false,
           reachedEnd = false,
@@ -566,19 +566,19 @@ class TikTokWebViewController(context: Context) {
       )
 
       val handle = SweepSessionStore.state.value.account?.username
-      val cacheBust = System.currentTimeMillis()
       val targetProfile = if (!handle.isNullOrBlank() && handle != "tiktok_user") {
-        "https://www.tiktok.com/@$handle?_ur=$cacheBust"
+        "https://www.tiktok.com/@$handle"
       } else {
-        "https://www.tiktok.com/?_ur=$cacheBust"
+        "https://www.tiktok.com/"
       }
 
       mainHandler.post {
         mainHandler.postDelayed({
           if (SweepSessionStore.state.value.mode == EngineMode.DELETING) {
+            webView.clearCache(false)
             webView.loadUrl(targetProfile, TikTokSessionHelper.DESKTOP_HEADERS)
           }
-        }, 650L)
+        }, 800L)
       }
     }
 

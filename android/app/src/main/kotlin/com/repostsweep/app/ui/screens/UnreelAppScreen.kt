@@ -138,9 +138,12 @@ fun UnreelAppScreen(
   onOpenBrowser: () -> Unit,
   onLogout: () -> Unit,
   onDismissCleanAlert: () -> Unit,
-  onClearLogs: () -> Unit
+  onClearLogs: () -> Unit,
+  initialTabIndex: Int = 0
 ) {
-  var selectedTab by remember { mutableStateOf(UnreelTab.HOME) }
+  var selectedTab by remember {
+    mutableStateOf(UnreelTab.entries.getOrElse(initialTabIndex) { UnreelTab.HOME })
+  }
   var showConnectSheet by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
 
@@ -1581,7 +1584,8 @@ private fun AkunScreen(
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        val avatarUrl = state.account?.avatarUrl?.takeIf { it.startsWith("http") }
+        val acc = state.account
+        val avatarUrl = acc?.avatarUrl?.takeIf { it.startsWith("http") }
         Box(
           modifier = Modifier
             .size(54.dp)
@@ -1597,14 +1601,14 @@ private fun AkunScreen(
           if (isConnected && avatarUrl != null) {
             AsyncImage(
               model = avatarUrl,
-              contentDescription = state.account?.username,
+              contentDescription = acc.username,
               contentScale = ContentScale.Crop,
               modifier = Modifier.fillMaxSize().clip(CircleShape)
             )
           } else {
             Mini3DPurpleOrb(
               size = 50.dp,
-              label = if (isConnected) (state.account?.username ?: "U").take(2).uppercase() else null
+              label = if (isConnected) (acc?.username ?: "U").take(2).uppercase() else null
             )
           }
         }
