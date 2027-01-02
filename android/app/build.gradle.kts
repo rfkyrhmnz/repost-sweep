@@ -36,7 +36,7 @@ android {
     applicationId = "com.repostsweep.app"
     minSdk = 24
     targetSdk = 35
-    versionCode = 14
+    versionCode = 15
     versionName = "1.0-trial"
   }
 

@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,17 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,25 +32,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.repostsweep.app.model.AuthState
 import com.repostsweep.app.model.EngineMode
+import com.repostsweep.app.model.LoginMethod
 import com.repostsweep.app.model.SweepUiState
 import com.repostsweep.app.ui.theme.GlassBorder
-import com.repostsweep.app.ui.theme.GlassElevated
+import com.repostsweep.app.ui.theme.GlassCard
 import com.repostsweep.app.ui.theme.InkMuted
 import com.repostsweep.app.ui.theme.InkPure
-import com.repostsweep.app.ui.theme.MagentaSpark
 import com.repostsweep.app.ui.theme.NeonMint
 import com.repostsweep.app.ui.theme.ObsidianBlack
+import com.repostsweep.app.ui.theme.ObsidianSurface
 import com.repostsweep.app.ui.theme.OrchidGlow
+import com.repostsweep.app.ui.theme.PlusJakartaSans
+import com.repostsweep.app.ui.theme.VioletBright
 import com.repostsweep.app.ui.theme.VioletPrimary
 import com.repostsweep.app.ui.theme.WarmAmber
 import com.repostsweep.app.ui.theme.WarmAmberSoft
 
 /**
- * Obsidian-Violet WebView header for official TikTok Login, live check, and manual CAPTCHA resolution.
+ * Refined Obsidian-Violet Browser Chrome Header for TikTok Login, live view, and CAPTCHA resolution.
  */
 @Composable
 fun WebViewChromeHeader(
@@ -67,7 +67,7 @@ fun WebViewChromeHeader(
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .background(ObsidianBlack)
+      .background(ObsidianSurface)
       .statusBarsPadding()
   ) {
     Row(
@@ -81,26 +81,46 @@ fun WebViewChromeHeader(
         modifier = Modifier
           .size(38.dp)
           .clip(CircleShape)
-          .background(GlassElevated)
+          .background(GlassCard)
           .border(1.dp, GlassBorder, CircleShape)
           .clickable(onClick = onClose),
         contentAlignment = Alignment.Center
       ) {
-        Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = InkPure, modifier = Modifier.size(19.dp))
+        Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = InkPure, modifier = Modifier.size(18.dp))
       }
 
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
           .weight(1f)
-          .padding(horizontal = 8.dp)
+          .padding(horizontal = 10.dp)
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Rounded.Lock, contentDescription = null, tint = NeonMint, modifier = Modifier.size(13.dp))
+          Icon(Icons.Rounded.Lock, contentDescription = null, tint = NeonMint, modifier = Modifier.size(12.dp))
           Spacer(Modifier.width(5.dp))
-          Text("tiktok.com", color = InkPure, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          Text(
+            text = "tiktok.com",
+            color = InkPure,
+            fontFamily = PlusJakartaSans,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp
+          )
         }
-        Text("Unreel tidak pernah melihat password kamu", color = InkMuted, fontSize = 11.sp)
+        val subtitle = when {
+          state.authState == AuthState.LOGGING_IN && state.activeLoginMethod == LoginMethod.QR_CODE ->
+            "Scan QR dari aplikasi TikTok di perangkat lain"
+          state.authState == AuthState.LOGGING_IN ->
+            "Login aman — Unreel tidak melihat password-mu"
+          else -> "Browser sesi TikTok langsung"
+        }
+        Text(
+          text = subtitle,
+          color = InkMuted,
+          fontFamily = PlusJakartaSans,
+          fontSize = 11.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
       }
 
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,19 +128,34 @@ fun WebViewChromeHeader(
           Box(
             modifier = Modifier
               .clip(CircleShape)
-              .background(Brush.horizontalGradient(listOf(VioletPrimary, MagentaSpark)))
+              .background(Brush.horizontalGradient(listOf(VioletPrimary, VioletBright)))
+              .border(1.dp, Color(0x40FFFFFF), CircleShape)
               .clickable(onClick = onVerifyLoginNow)
-              .padding(horizontal = 11.dp, vertical = 7.dp)
+              .padding(horizontal = 12.dp, vertical = 8.dp)
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
               Spacer(Modifier.width(4.dp))
-              Text("Selesai", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+              Text(
+                text = "Selesai",
+                color = Color.White,
+                fontFamily = PlusJakartaSans,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold
+              )
             }
           }
         } else {
-          IconButton(onClick = onReload) {
-            Icon(Icons.Rounded.Refresh, contentDescription = "Muat Ulang", tint = InkPure, modifier = Modifier.size(20.dp))
+          Box(
+            modifier = Modifier
+              .size(38.dp)
+              .clip(CircleShape)
+              .background(GlassCard)
+              .border(1.dp, GlassBorder, CircleShape)
+              .clickable(onClick = onReload),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(Icons.Rounded.Refresh, contentDescription = "Muat Ulang", tint = InkPure, modifier = Modifier.size(18.dp))
           }
         }
       }
@@ -134,6 +169,8 @@ fun WebViewChromeHeader(
         color = OrchidGlow,
         trackColor = Color.Transparent
       )
+    } else {
+      HorizontalDivider(color = GlassBorder)
     }
 
     if (state.mode == EngineMode.CAPTCHA_PAUSED) {
@@ -141,7 +178,7 @@ fun WebViewChromeHeader(
         modifier = Modifier
           .fillMaxWidth()
           .background(WarmAmberSoft)
-          .padding(horizontal = 14.dp, vertical = 8.dp),
+          .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
@@ -151,17 +188,25 @@ fun WebViewChromeHeader(
           Text(
             text = "Selesaikan verifikasi di bawah lalu ketuk Lanjutkan.",
             color = Color(0xFFFDE68A),
+            fontFamily = PlusJakartaSans,
             fontSize = 11.5.sp
           )
         }
         Spacer(Modifier.width(8.dp))
-        Button(
-          onClick = onResumeAfterCaptcha,
-          shape = RoundedCornerShape(99.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = WarmAmber, contentColor = ObsidianBlack),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        Box(
+          modifier = Modifier
+            .clip(CircleShape)
+            .background(WarmAmber)
+            .clickable(onClick = onResumeAfterCaptcha)
+            .padding(horizontal = 13.dp, vertical = 7.dp)
         ) {
-          Text("Lanjutkan", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          Text(
+            text = "Lanjutkan",
+            color = ObsidianBlack,
+            fontFamily = PlusJakartaSans,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.5.sp
+          )
         }
       }
     }
