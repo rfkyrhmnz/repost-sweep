@@ -108,18 +108,18 @@ class TikTokWebViewController(context: Context) {
               val action = pendingActionAfterNav
               pendingActionAfterNav = null
               if (action == "scan") {
-                SweepSessionStore.updateStep("Profil terbuka — mencari tab Repost...")
-                mainHandler.postDelayed({ executeStartScanJs() }, 1200L)
+                SweepSessionStore.updateStep("Profil terbuka — memindai repost...")
+                mainHandler.postDelayed({ executeStartScanJs() }, 700L)
               } else if (action == "delete") {
                 val cfg = pendingDeleteSettings ?: SweepSessionStore.state.value.settings
                 pendingDeleteSettings = null
-                SweepSessionStore.updateStep("Memulai hapus cepat...")
-                mainHandler.postDelayed({ launchDeletePhase(cfg, "sweep") }, 900L)
+                SweepSessionStore.updateStep("Memulai hapus super cepat...")
+                mainHandler.postDelayed({ launchDeletePhase(cfg, "sweep") }, 600L)
               } else if (action == "final_check") {
                 val cfg = pendingDeleteSettings ?: SweepSessionStore.state.value.settings
                 pendingDeleteSettings = null
                 SweepSessionStore.updateStep("Cek akhir di server TikTok...")
-                mainHandler.postDelayed({ launchDeletePhase(cfg, "final_check") }, 1100L)
+                mainHandler.postDelayed({ launchDeletePhase(cfg, "dom_final_check") }, 850L)
               }
             }
           }
@@ -263,15 +263,30 @@ class TikTokWebViewController(context: Context) {
     profileRedirectCount = 0
     activeTargetIds = targetIds
     SweepSessionStore.resetDryRunItems()
+    SweepSessionStore.requeueFailedItems(targetIds)
     SweepSessionStore.setMode(
       EngineMode.DELETING,
-      if (targetIds.isEmpty()) "Menghapus semua repost langsung..." else "Menghapus ${targetIds.size} repost terpilih..."
+      if (targetIds.isEmpty()) "Menghapus semua repost super cepat..." else "Menghapus ${targetIds.size} repost terpilih..."
     )
     SweepSessionStore.addLog(
       LogLevel.INFO,
-      if (targetIds.isEmpty()) "Hapus langsung tanpa cek berulang..." else "Hapus ${targetIds.size} repost terpilih..."
+      if (targetIds.isEmpty()) "Memulai mode Turbo API — menghapus semua repost tanpa jeda..." else "Menghapus ${targetIds.size} repost terpilih..."
     )
-    launchDeletePhase(settings, "sweep")
+
+    mainHandler.post {
+      val currentUrl = webView.url ?: ""
+      if (!TikTokSessionHelper.isTikTokDomain(currentUrl) || TikTokSessionHelper.isLoginUrl(currentUrl)) {
+        val handle = SweepSessionStore.state.value.account?.username
+        val hasRealHandle = !handle.isNullOrBlank() && handle != "tiktok_user"
+        val targetProfile = if (hasRealHandle) "https://www.tiktok.com/@$handle" else "https://www.tiktok.com/"
+        pendingDeleteSettings = settings
+        pendingActionAfterNav = "delete"
+        SweepSessionStore.updateStep("Menghubungkan ke TikTok...")
+        webView.loadUrl(targetProfile, TikTokSessionHelper.DESKTOP_HEADERS)
+      } else {
+        launchDeletePhase(settings, "sweep")
+      }
+    }
   }
 
   private fun launchDeletePhase(settings: SweepSettings, phase: String) {
@@ -523,28 +538,31 @@ class TikTokWebViewController(context: Context) {
 
     @JavascriptInterface
     fun onDeletePhaseDone(phase: String, deletedInPass: Int, failedInPass: Int) {
-      // Unlimited sweep: NEVER cut off while videos are actively being deleted!
-      // Only stop if ZERO videos could be confirmed deleted in this pass (prevents infinite loop on undeletable ghost items).
-      if (deletedInPass == 0) {
-        SweepSessionStore.finishDeletion(stoppedByUser = false, reachedEnd = false)
+      // Prevent infinite reload loops if TikTok's server refuses to remove ghost items
+      if (deletedInPass == 0 || finalCheckCount >= 3) {
+        SweepSessionStore.finishDeletion(
+          stoppedByUser = false,
+          reachedEnd = false,
+          targetIds = activeTargetIds
+        )
         val msg = if (phase == "sweep") {
           "Belum ada video yang berhasil dikonfirmasi terhapus. Cek tab Akun -> Log aktivitas atau buka Browser TikTok."
         } else {
-          "Masih ada sisa video yang tidak bisa dihapus oleh TikTok (kemungkinan video sudah dihapus/di-private pembuatnya)."
+          "Masih ada sisa video yang ditolak server TikTok (kemungkinan video sudah dihapus/di-private pembuatnya)."
         }
         SweepSessionStore.setError(msg)
         SweepSessionStore.addLog(LogLevel.WARN, msg)
         return
       }
 
-      // Trigger final check reload at the very end to confirm 0 reposts remain on TikTok's server!
+      // Reload profile cleanly once to confirm 0 reposts remain (or sweep stubborn leftovers at top of grid!)
       finalCheckCount++
       pendingDeleteSettings = SweepSessionStore.state.value.settings
       pendingActionAfterNav = "final_check"
       SweepSessionStore.updateStep("Cek akhir di server TikTok — memastikan semua bersih...")
       SweepSessionStore.addLog(
         LogLevel.INFO,
-        "Sapuan selesai ($deletedInPass terhapus). Melakukan cek akhir ke server TikTok..."
+        "Sapuan selesai ($deletedInPass terhapus). Verifikasi ulang di halaman profil TikTok..."
       )
 
       val handle = SweepSessionStore.state.value.account?.username
@@ -560,16 +578,47 @@ class TikTokWebViewController(context: Context) {
           if (SweepSessionStore.state.value.mode == EngineMode.DELETING) {
             webView.loadUrl(targetProfile, TikTokSessionHelper.DESKTOP_HEADERS)
           }
-        }, 700L)
+        }, 650L)
+      }
+    }
+
+    @JavascriptInterface
+    fun onSyncRemainingJson(jsonStr: String) {
+      runCatching {
+        val arr = JSONArray(jsonStr)
+        val remaining = buildList(arr.length()) {
+          for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            add(
+              RepostRecord(
+                id = o.optString("id", ""),
+                author = o.optString("author", ""),
+                description = o.optString("description", ""),
+                views = o.optString("views", ""),
+                thumbnailUrl = o.optString("thumbnailUrl", ""),
+                year = o.optString("year", "2026"),
+                url = o.optString("url", ""),
+                status = RepostStatus.FAILED,
+                scannedAtIso = SweepLogic.currentIsoUtc(),
+                errorNote = "Masih ada di server TikTok"
+              )
+            )
+          }
+        }.filter { it.id.isNotEmpty() }
+        SweepSessionStore.syncServerLeftovers(remaining, activeTargetIds)
       }
     }
 
     @JavascriptInterface
     fun onDeleteComplete(stoppedByUser: Boolean, reachedEnd: Boolean) {
-      SweepSessionStore.finishDeletion(stoppedByUser, reachedEnd)
+      SweepSessionStore.finishDeletion(
+        stoppedByUser = stoppedByUser,
+        reachedEnd = reachedEnd,
+        targetIds = activeTargetIds
+      )
       val st = SweepSessionStore.state.value.stats
       SweepSessionStore.addLog(
-        if (stoppedByUser) LogLevel.WARN else LogLevel.SUCCESS,
+        if (stoppedByUser || !reachedEnd) LogLevel.WARN else LogLevel.SUCCESS,
         if (reachedEnd && !stoppedByUser) {
           "Terverifikasi 100% bersih di server TikTok — 0 repost tersisa!"
         } else {

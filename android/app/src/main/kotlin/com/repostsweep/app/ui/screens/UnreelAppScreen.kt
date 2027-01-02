@@ -320,7 +320,8 @@ private fun BerandaScreen(
     state.mode == EngineMode.CAPTCHA_PAUSED
   val isCompleted = state.mode == EngineMode.COMPLETED
   val canOpenBrowser = state.authState == AuthState.LOGGED_IN
-  val hasItemsReady = state.hasCompletedScan && state.items.isNotEmpty() && !isScanning && !isDeleting && !isCompleted
+  val pendingActionableCount = state.stats.remaining + state.stats.failed
+  val hasItemsReady = state.hasCompletedScan && pendingActionableCount > 0 && !isScanning && !isDeleting && !isCompleted
 
   // When actively deleting, show Live Deleting Layout with Orb + animated video list!
   if (isDeleting) {
@@ -416,7 +417,7 @@ private fun BerandaScreen(
       val orbNumber: Int? = when {
         isCompleted -> 0
         isScanning -> state.stats.totalScanned
-        state.hasCompletedScan -> state.stats.remaining.coerceAtLeast(state.items.size)
+        state.hasCompletedScan -> pendingActionableCount
         else -> null
       }
       val orbCaption = when {
@@ -439,7 +440,7 @@ private fun BerandaScreen(
       val headline = when {
         isCompleted -> "Semua repost\nsudah bersih."
         isScanning -> "Sedang memindai\nrepost akunmu..."
-        hasItemsReady -> "${formatCountDisplay(state.stats.remaining.coerceAtLeast(state.items.size))} repost siap\ndisapu bersih."
+        hasItemsReady -> "${formatCountDisplay(pendingActionableCount)} repost siap\ndisapu bersih."
         isConnected -> "Halo @${state.account?.username ?: "user"},\nSapu bersih."
         else -> "Repost lama?\nSapu bersih."
       }
@@ -518,9 +519,8 @@ private fun BerandaScreen(
         }
 
         hasItemsReady -> {
-          val totalTarget = state.stats.remaining.coerceAtLeast(state.items.size)
           VioletPillButton(
-            text = "Hapus ${formatCountDisplay(totalTarget)} repost sekaligus",
+            text = "Hapus ${formatCountDisplay(pendingActionableCount)} repost sekaligus",
             onClick = onStartDeleteAll
           )
           Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

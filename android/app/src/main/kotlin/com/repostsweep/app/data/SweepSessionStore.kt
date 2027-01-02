@@ -43,6 +43,7 @@ object SweepSessionStore {
   private const val MAX_LOG_ENTRIES = 250
 
   private var prefs: SharedPreferences? = null
+  private var dirtyResultWrites = 0
   private val _state = MutableStateFlow(SweepUiState())
   val state: StateFlow<SweepUiState> = _state.asStateFlow()
 
@@ -336,6 +337,54 @@ object SweepSessionStore {
     }
   }
 
+  fun requeueFailedItems(targetIds: List<String> = emptyList()) {
+    val targetSet = targetIds.takeIf { it.isNotEmpty() }?.toSet()
+    _state.update { cur ->
+      val updated = cur.items.map {
+        if (it.status == RepostStatus.FAILED && (targetSet == null || targetSet.contains(it.id))) {
+          it.copy(status = RepostStatus.QUEUED, errorNote = "")
+        } else it
+      }
+      cur.copy(items = updated, stats = recomputeStats(cur.stats, updated))
+    }
+  }
+
+  fun syncServerLeftovers(leftovers: List<RepostRecord>, targetIds: List<String> = emptyList()) {
+    val leftoverIds = leftovers.map { it.id }.toSet()
+    val targetSet = targetIds.takeIf { it.isNotEmpty() }?.toSet()
+    val nowIso = SweepLogic.currentIsoUtc()
+    _state.update { cur ->
+      val byId = LinkedHashMap<String, RepostRecord>(cur.items.size + leftovers.size)
+      cur.items.forEach { rec ->
+        val targeted = targetSet == null || targetSet.contains(rec.id)
+        byId[rec.id] = when {
+          leftoverIds.contains(rec.id) -> rec.copy(
+            status = RepostStatus.FAILED,
+            deletedAtIso = null,
+            errorNote = "Masih tersisa di server TikTok"
+          )
+          targeted && (rec.status == RepostStatus.QUEUED || rec.status == RepostStatus.FAILED) -> rec.copy(
+            status = RepostStatus.DELETED,
+            deletedAtIso = rec.deletedAtIso ?: nowIso,
+            errorNote = ""
+          )
+          else -> rec
+        }
+      }
+      leftovers.forEach { l ->
+        if (!byId.containsKey(l.id)) {
+          byId[l.id] = l.copy(status = RepostStatus.FAILED, errorNote = "Masih tersisa di server TikTok")
+        }
+      }
+      val merged = byId.values.toList()
+      if (cur.authState != AuthState.DEMO_MODE) saveItemsToPrefs(merged)
+      cur.copy(
+        items = merged,
+        stats = recomputeStats(cur.stats, merged)
+      )
+    }
+  }
+
   fun markItemResult(
     id: String,
     author: String,
@@ -345,10 +394,7 @@ object SweepSessionStore {
     val nowIso = SweepLogic.currentIsoUtc()
     _state.update { cur ->
       val list = cur.items.toMutableList()
-      var idx = list.indexOfFirst { it.id == id }
-      if (idx < 0) {
-        idx = list.indexOfFirst { it.status == RepostStatus.QUEUED }
-      }
+      val idx = list.indexOfFirst { it.id == id }
 
       val updatedRecord: RepostRecord
       if (idx >= 0) {
@@ -388,7 +434,14 @@ object SweepSessionStore {
         cur.recentlyCleaned
       }
 
-      if (cur.authState != AuthState.DEMO_MODE) saveItemsToPrefs(list)
+      // Throttle disk serialization during Turbo 20-30/sec deletion bursts so the bridge stays buttery fast!
+      if (cur.authState != AuthState.DEMO_MODE) {
+        dirtyResultWrites++
+        if (dirtyResultWrites >= 15) {
+          dirtyResultWrites = 0
+          saveItemsToPrefs(list)
+        }
+      }
       val nextStats = recomputeStats(
         cur.stats.copy(
           totalCleanedAllTime = nextTotalCleaned,
@@ -433,14 +486,20 @@ object SweepSessionStore {
     }
   }
 
-  fun finishDeletion(stoppedByUser: Boolean, reachedEnd: Boolean = false) {
+  fun finishDeletion(
+    stoppedByUser: Boolean,
+    reachedEnd: Boolean = false,
+    targetIds: List<String> = emptyList()
+  ) {
+    val targetSet = targetIds.takeIf { it.isNotEmpty() }?.toSet()
     _state.update { cur ->
       val nowIso = SweepLogic.currentIsoUtc()
       val isDry = cur.settings.dryRun
-      // Only when the engine's fresh reload verified 0 reposts remain on TikTok's server do we reconcile remaining to 0!
+      // Only when the engine's authoritative server check verified 0 matching reposts remain do we reconcile targeted items!
       val reconciledItems = if (!stoppedByUser && reachedEnd) {
         cur.items.map { rec ->
-          if (rec.status == RepostStatus.QUEUED || rec.status == RepostStatus.FAILED) {
+          val isTargeted = targetSet == null || targetSet.contains(rec.id)
+          if (isTargeted && (rec.status == RepostStatus.QUEUED || rec.status == RepostStatus.FAILED)) {
             rec.copy(
               status = if (isDry) RepostStatus.DRY_RUN else RepostStatus.DELETED,
               deletedAtIso = rec.deletedAtIso ?: nowIso,
@@ -452,20 +511,22 @@ object SweepSessionStore {
         cur.items
       }
 
+      dirtyResultWrites = 0
       if (cur.authState != AuthState.DEMO_MODE) saveItemsToPrefs(reconciledItems)
 
       val nextStats = recomputeStats(
         cur.stats.copy(currentDelayMs = 0L, cooldownActive = false, activeRemovingId = null),
         reconciledItems
       )
-      val allDone = !stoppedByUser && reachedEnd && nextStats.failed == 0
+      val allDone = !stoppedByUser && reachedEnd && nextStats.failed == 0 && (targetSet != null || nextStats.remaining == 0)
       val msg = when {
-        allDone -> "Semua repost sudah bersih! (0 tersisa)"
+        allDone && nextStats.remaining == 0 -> "Semua repost sudah bersih! (0 tersisa)"
+        allDone -> "${targetSet?.size ?: nextStats.deleted} repost terpilih berhasil dihapus!"
         stoppedByUser -> "Dihentikan (${nextStats.remaining} tersisa)"
-        else -> "Selesai — ${nextStats.remaining} tersisa (${nextStats.failed} gagal)"
+        else -> "Selesai — ${nextStats.remaining + nextStats.failed} masih tersisa (${nextStats.failed} ditolak server)"
       }
       cur.copy(
-        mode = if (allDone) EngineMode.COMPLETED else EngineMode.IDLE,
+        mode = if (allDone && nextStats.remaining == 0) EngineMode.COMPLETED else EngineMode.IDLE,
         showCleanAlert = allDone,
         safetyAlert = null,
         items = reconciledItems,
